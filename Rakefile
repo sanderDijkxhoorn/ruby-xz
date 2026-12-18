@@ -1,0 +1,48 @@
+# -*- mode: ruby; coding: utf-8 -*-
+=begin
+Basic liblzma-bindings for Ruby.
+
+Copyright © 2011-2018 Marvin Gülker et al.
+
+See AUTHORS for the full list of contributors.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the ‘Software’),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED ‘AS IS’, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+=end
+
+require 'bundler/setup'
+require "rake/testtask"
+require "rdoc/task"
+require 'bundler/gem_tasks'
+
+# Documentation
+Rake::RDocTask.new do |rd|
+  rd.rdoc_files.include("lib/**/*.rb", "*.md", "**/*.rdoc", "LICENSE", "AUTHORS")
+  rd.title = "ruby-xz RDocs"
+  rd.main = "README.md"
+  rd.generator = "hanna"
+  rd.rdoc_dir = "doc"
+end
+
+# Testing
+Rake::TestTask.new do |t|
+  t.test_files = FileList["test/test_*.rb"]
+  t.warning = true
+end
+
+task default: [:test]

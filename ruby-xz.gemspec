@@ -61,6 +61,8 @@ GEMSPEC = Gem::Specification.new do |spec|
   spec.post_install_message  = 'Version 1.0.0 of ruby-xz breaks the API. Read HISTORY.rdoc and adapt your code to the new API.'
 
   spec.add_development_dependency 'minitar', '~> 0.6'
+  spec.add_dependency 'fiddle', '~> 1.1' # not bundled with Ruby 4
+  spec.add_development_dependency 'rdoc', '~> 6.0' # not bundled with Ruby 4
   spec.add_development_dependency 'minitest', '~> 5.14'
   spec.add_development_dependency 'rake', '~> 13.0'
 end

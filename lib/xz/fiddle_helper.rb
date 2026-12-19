@@ -43,25 +43,15 @@ module XZ
     # This defines a constant FOO with value 0, BAR with value 5, BAZ
     # with value 6.
     def enum(*args)
-      @next_enum_val = 0 # First value of an enum is 0 in C
-
+      next_val = 0 # First value of an enum is 0 in C
       args.each_cons(2) do |val1, val2|
         next if val1.respond_to?(:to_int)
 
-        if val2.respond_to?(:to_int)
-          const_set(val1, val2.to_int)
-          @next_enum_val = val2.to_int + 1
-        else
-          const_set(val1, @next_enum_val)
-          @next_enum_val += 1
-        end
+        value = val2.respond_to?(:to_int) ? val2.to_int : next_val
+        const_set(val1, value)
+        next_val = value + 1
       end
-
-      # Cater for the last element in case it is not an explicit
-      # value that has already been assigned above.
-      const_set(args.last, @next_enum_val) unless args.last.respond_to?(:to_int)
-
-      @next_enum_val = 0
+      const_set(args.last, next_val) unless args.last.respond_to?(:to_int)
       nil
     end
 

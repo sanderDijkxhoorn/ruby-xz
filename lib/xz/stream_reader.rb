@@ -26,280 +26,68 @@
 # THE SOFTWARE.
 #++
 
-# An IO-like reader class for XZ-compressed data, allowing you to
-# access XZ-compressed data as if it was a normal IO object, but
-# please note you can’t seek in the data--this doesn’t make much
-# sense anyway. Where would you want to seek? The plain or the XZ
-# data?
-#
-# A StreamReader object actually wraps another IO object it reads
-# the compressed data from; you can either pass this IO object directly
-# to the ::new method, effectively allowing you to pass any IO-like thing
-# you can imagine (just ensure it is readable), or you can pass a path
-# to a file to ::open, in which case StreamReader will open the path
-# using Ruby's File class internally. If you use ::open's block form,
-# the method will take care of properly closing both the liblzma
-# stream and the File instance correctly.
 module XZ
+  # An IO-like reader class for XZ-compressed data, allowing you to
+  # access XZ-compressed data as if it was a normal IO object (without seeking).
   class StreamReader < XZ::Stream
     # The memory limit configured for this lzma decoder.
     attr_reader :memory_limit
 
-    # call-seq:
-    #   open(filename [, kw]) → stream_reader
-    #   open(filename [, kw]){|sr| ...} → stream_reader
-    #
     # Open the given file and wrap a new instance around it with ::new.
     # If you use the block form, both the internally created File instance
     # and the liblzma stream will be closed automatically for you.
-    #
-    # === Parameters
-    # [filename]
-    #   Path to the file to open.
-    # [sr (block argument)]
-    #   The created StreamReader instance.
-    #
-    # See ::new for a description of the keyword parameters.
-    #
-    # === Return value
-    # The newly created instance.
-    #
-    # === Remarks
-    # Starting with version 1.0.0, the block form also returns the newly
-    # created instance rather than the block's return value. This is
-    # in line with Ruby's own GzipReader.open API.
-    #
-    # === Example
-    #     # Normal usage
-    #     XZ::StreamReader.open("myfile.txt.xz") do |xz|
-    #       puts xz.read #=> I love Ruby
-    #     end
-    #
-    #     # If you really need the File instance created internally:
-    #     file = nil
-    #     XZ::StreamReader.open("myfile.txt.xz") do |xz|
-    #       puts xz.read #=> I love Ruby
-    #       file = xz.finish # prevents closing
-    #     end
-    #     file.close # Now close it manually
-    #
-    #     # Or just don't use the block form:
-    #     xz = XZ::StreamReader.open("myfile.txt.xz")
-    #     puts xz.read #=> I love Ruby
-    #     file = xz.finish
-    #     file.close # Don't forget to close it manually (or use xz.close instead of xz.finish above).
     def self.open(filename, **args)
-      file = File.open(filename, 'rb')
+      reader = build_for_file(filename, **args)
+      return reader unless block_given?
+
       begin
-        reader = new(file, **args)
-      rescue StandardError
-        # Don't leak the file handle when the reader cannot be built.
-        file.close
-        raise
+        yield(reader)
+      ensure
+        reader.close unless reader.finished?
       end
-
-      if block_given?
-        begin
-          yield(reader)
-        ensure
-          # Close both delegate IO and reader.
-          reader.close unless reader.finished?
-        end
-      end
-
       reader
     end
 
+    def self.build_for_file(filename, **args)
+      file = File.new(filename, 'rb')
+      new(file, **args)
+    rescue StandardError
+      file&.close
+      raise
+    end
+    private_class_method :build_for_file
+
     # Creates a new instance that is wrapped around the given IO object.
-    #
-    # === Parameters
-    # ==== Positional parameters
-    # [delegate_io]
-    #   The underlying IO object to read the compressed data from.
-    #   This IO object has to have been opened in binary mode,
-    #   otherwise you are likely to receive exceptions indicating
-    #   that the compressed data is corrupt.
-    #
-    # ==== Keyword arguments
-    # [memory_limit (+UINT64_MAX+)]
-    #   If not XZ::LibLZMA::UINT64_MAX, makes liblzma
-    #   use no more memory than +memory_limit+ bytes.
-    # [flags (<tt>[:tell_unsupported_check]</tt>)]
-    #   Additional flags passed to liblzma (an array).
-    #   Possible flags are:
-    #
-    #   [:tell_no_check]
-    #     Spit out a warning if the archive hasn't an
-    #     integrity checksum.
-    #   [:tell_unsupported_check]
-    #     Spit out a warning if the archive
-    #     has an unsupported checksum type.
-    #   [:concatenated]
-    #     Decompress concatenated archives.
-    # [external_encoding (Encoding.default_external)]
-    #   Assume the decompressed data inside the XZ is encoded in
-    #   this encoding. Defaults to Encoding.default_external,
-    #   which in turn defaults to the environment.
-    # [internal_encoding (Encoding.default_internal)]
-    #   Request that the data found in the XZ file (which is assumed
-    #   to be in the encoding specified by +external_encoding+) to
-    #   be transcoded into this encoding. Defaults to Encoding.default_internal,
-    #   which defaults to nil, which means to not transcode anything.
-    #
-    # === Return value
-    # The newly created instance.
-    #
-    # === Remarks
-    # The strings returned from the reader will be in the encoding specified
-    # by the +internal_encoding+ parameter. If that parameter is nil (default),
-    # then they will be in the encoding specified by +external_encoding+.
-    #
-    # This method used to accept a block in earlier versions. Since version 1.0.0,
-    # this behaviour has been removed to synchronise the API with Ruby's own
-    # GzipReader.open.
-    #
-    # This method doesn't close the underlying IO or the liblzma stream.
-    # You need to call #finish or #close manually; see ::open for a method
-    # that takes a block to automate this.
-    #
-    # === Example
-    #     file = File.open("compressed.txt.xz", "rb") # Note binary mode
-    #     xz = XZ::StreamReader.open(file)
-    #     puts xz.read #=> I love Ruby
-    #     xz.close # closes both `xz' and `file'
-    #
-    #     file = File.open("compressed.txt.xz", "rb") # Note binary mode
-    #     xz = XZ::StreamReader.open(file)
-    #     puts xz.read #=> I love Ruby
-    #     xz.finish # closes only `xz'
-    #     file.close # Now close `file' manually
     def initialize(delegate_io, memory_limit: XZ::LibLZMA::UINT64_MAX, flags: [:tell_unsupported_check],
                    external_encoding: nil, internal_encoding: nil)
       super(delegate_io)
-      if internal_encoding && !external_encoding
-        raise(ArgumentError,
-              'When specifying the internal encoding, the external encoding must also be specified')
-      end
-      raise(ArgumentError, 'Memory limit out of range') unless memory_limit.positive? && memory_limit <= XZ::LibLZMA::UINT64_MAX
+      validate_options!(memory_limit, external_encoding, internal_encoding)
 
       @memory_limit = memory_limit
-      @readbuf = String.new
-      @readbuf.force_encoding(Encoding::BINARY)
-
-      if external_encoding
-        encargs = []
-        encargs << external_encoding
-        encargs << internal_encoding if internal_encoding
-        set_encoding(*encargs)
-      end
-
-      @allflags = flags.reduce(0) do |val, flag|
-        flag = XZ::LibLZMA::LZMA_DECODE_FLAGS[flag] || raise(ArgumentError, "Unknown flag #{flag}")
-        val | flag
-      end
-
-      res = XZ::LibLZMA.lzma_stream_decoder(@lzma_stream.to_ptr,
-                                            @memory_limit,
-                                            @allflags)
-      XZ::LZMAError.raise_if_necessary(res)
+      @readbuf = String.new(encoding: Encoding::BINARY)
+      set_encoding(*[external_encoding, internal_encoding].compact) if external_encoding
+      @allflags = Coder.resolve_flags(flags)
+      init_decoder
     end
 
-    # Mostly like IO#read. The +length+ parameter refers to the amount
-    # of decompressed bytes to read, not the amount of bytes to read
-    # from the compressed data. That is, if you request a read of 50
-    # bytes, you will receive a string with a maximum length of 50
-    # bytes, regardless of how many bytes this was in compressed form.
-    #
-    # Return values are as per IO#read.
-    def read(length = nil, outbuf = String.new)
-      return String.new(encoding: Encoding::BINARY) if length == 0 # Shortcut; retval as per IO#read.
+    # Mostly like IO#read. +length+ refers to the amount of decompressed bytes.
+    def read(length = nil, outbuf = +'')
+      return String.new(encoding: Encoding::BINARY) if length&.zero?
 
-      # NOTE: Querying the underlying IO as early as possible allows to
-      # have Ruby's own IO exceptions to bubble up.
-      if length
-        return nil if eof? # In line with IO#read
-
-        outbuf.force_encoding(Encoding::BINARY) # As per IO#read docs
-
-        # The user's request is in decompressed bytes, so it doesn't matter
-        # how much is actually read from the compressed file.
-        if @delegate_io.eof?
-          data   = String.new(encoding: Encoding::BINARY)
-          action = XZ::LibLZMA::LZMA_FINISH
-        else
-          data   = @delegate_io.read(XZ::CHUNK_SIZE)
-          action = @delegate_io.eof? ? XZ::LibLZMA::LZMA_FINISH : XZ::LibLZMA::LZMA_RUN
-        end
-
-        lzma_code(data, action) { |decompressed| @readbuf << decompressed }
-
-        # If the requested amount has been read, return it.
-        # Also return if EOF has been reached. Note that
-        # String#slice! will clear the string to an empty one
-        # if `length' is greater than the string length.
-        # If EOF is not yet reached, try reading and decompresing
-        # more data.
-        return read(length, outbuf) unless @readbuf.bytesize >= length || @delegate_io.eof?
-
-        result = @readbuf.slice!(0, length)
-        @pos += result.bytesize
-        outbuf.replace(result)
-
-      else
-        # Read the entire file and decompress it into memory, returning it.
-        while (chunk = @delegate_io.read(XZ::CHUNK_SIZE))
-          action = @delegate_io.eof? ? XZ::LibLZMA::LZMA_FINISH : XZ::LibLZMA::LZMA_RUN
-          lzma_code(chunk, action) { |decompressed| @readbuf << decompressed }
-        end
-
-        @pos += @readbuf.bytesize
-
-        # Apply encoding conversion.
-        # First, tag the read data with the external encoding.
-        @readbuf.force_encoding(@external_encoding)
-
-        # Now, transcode it to the internal encoding if that was requested.
-        # Otherwise return it with the external encoding as-is.
-        if @internal_encoding
-          @readbuf.encode!(@internal_encoding, **@transcode_options)
-          outbuf.force_encoding(@internal_encoding)
-        else
-          outbuf.force_encoding(@external_encoding)
-        end
-
-        outbuf.replace(@readbuf)
-        @readbuf.clear
-        @readbuf.force_encoding(Encoding::BINARY) # Back to binary mode for further reading
-
-        outbuf
-      end
+      length ? read_partial(length, outbuf) : read_all(outbuf)
     end
 
-    # Abort the current decompression process and reset everything
-    # to the start so that reading from this reader will start over
-    # from the beginning of the compressed data.
-    #
-    # The delegate IO has to support the #rewind method. Otherwise
-    # like IO#rewind.
+    # Abort the current decompression process and reset everything to the start.
     def rewind
       super
-
       @readbuf.clear
-      res = XZ::LibLZMA.lzma_stream_decoder(@lzma_stream.to_ptr,
-                                            @memory_limit,
-                                            @allflags)
-      XZ::LZMAError.raise_if_necessary(res)
-
+      init_decoder
       0 # Mimic IO#rewind's return value
     end
 
     # Like IO#ungetbyte.
     def ungetbyte(obj)
-      if obj.respond_to? :chr
-        @readbuf.prepend(obj.chr)
-      else
-        @readbuf.prepend(obj.to_s)
-      end
+      @readbuf.prepend(obj.respond_to?(:chr) ? obj.chr : obj.to_s)
     end
 
     # Like IO#ungetc.
@@ -307,17 +95,72 @@ module XZ
       @readbuf.prepend(str)
     end
 
-    # Returns true if:
-    #
-    # 1. The underlying IO has reached EOF, and
-    # 2. liblzma has returned everything it could make out of that.
+    # Returns true if the underlying IO has reached EOF and liblzma has no buffered output.
     def eof?
       @delegate_io.eof? && @readbuf.empty?
     end
 
-    # Human-readable description
+    # Human-readable description.
     def inspect
-      "<#{self.class} pos=#{@pos} bufsize=#{@readbuf.bytesize} finished=#{@finished} closed=#{closed?} io=#{@delegate_io.inspect}>"
+      "<#{self.class} pos=#{@pos} bufsize=#{@readbuf.bytesize} " \
+        "finished=#{@finished} closed=#{closed?} io=#{@delegate_io.inspect}>"
+    end
+
+    private
+
+    def validate_options!(memory_limit, external_encoding, internal_encoding)
+      if internal_encoding && !external_encoding
+        raise(ArgumentError, 'When specifying the internal encoding, the external encoding must also be specified')
+      end
+      return if memory_limit.positive? && memory_limit <= XZ::LibLZMA::UINT64_MAX
+
+      raise(ArgumentError, 'Memory limit out of range')
+    end
+
+    def init_decoder
+      res = XZ::LibLZMA.lzma_stream_decoder(@lzma_stream.to_ptr, @memory_limit, @allflags)
+      XZ::LZMAError.raise_if_necessary(res)
+    end
+
+    def read_partial(length, outbuf)
+      return nil if eof?
+
+      outbuf.force_encoding(Encoding::BINARY)
+      decompress_next_chunk
+      return read_partial(length, outbuf) unless @readbuf.bytesize >= length || @delegate_io.eof?
+
+      result = @readbuf.slice!(0, length)
+      @pos += result.bytesize
+      outbuf.replace(result)
+    end
+
+    def decompress_next_chunk
+      data, action = next_chunk_and_action
+      lzma_code(data, action) { |decompressed| @readbuf << decompressed }
+    end
+
+    def next_chunk_and_action
+      return [String.new(encoding: Encoding::BINARY), XZ::LibLZMA::LZMA_FINISH] if @delegate_io.eof?
+
+      chunk = @delegate_io.read(XZ::CHUNK_SIZE)
+      [chunk, @delegate_io.eof? ? XZ::LibLZMA::LZMA_FINISH : XZ::LibLZMA::LZMA_RUN]
+    end
+
+    def read_all(outbuf)
+      while (chunk = @delegate_io.read(XZ::CHUNK_SIZE))
+        action = @delegate_io.eof? ? XZ::LibLZMA::LZMA_FINISH : XZ::LibLZMA::LZMA_RUN
+        lzma_code(chunk, action) { |decompressed| @readbuf << decompressed }
+      end
+      @pos += @readbuf.bytesize
+      finalize_read_all(outbuf)
+    end
+
+    def finalize_read_all(outbuf)
+      @readbuf.force_encoding(@external_encoding)
+      @readbuf.encode!(@internal_encoding, **@transcode_options) if @internal_encoding
+      outbuf.force_encoding(target_encoding).replace(@readbuf)
+      @readbuf.clear.force_encoding(Encoding::BINARY)
+      outbuf
     end
   end
 end

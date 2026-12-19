@@ -25,16 +25,8 @@ Gem::Specification.new do |spec|
 
   spec.files = Dir['lib/**/*.rb'] + %w[README.md LICENSE AUTHORS CHANGELOG.md]
 
-  spec.required_ruby_version = '>= 3.0'
+  spec.required_ruby_version = '>= 4.0'
 
   # Runtime dependency: fiddle is no longer a default gem since Ruby 4.0.
   spec.add_dependency 'fiddle', '>= 1.0'
-
-  spec.add_development_dependency 'minitar', '~> 0.6'
-  spec.add_development_dependency 'minitest', '~> 5.18'
-  spec.add_development_dependency 'rake', '~> 13.0'
-  spec.add_development_dependency 'rubocop', '~> 1.60'
-  spec.add_development_dependency 'rubocop-minitest', '~> 0.35'
-  spec.add_development_dependency 'rubocop-performance', '~> 1.21'
-  spec.add_development_dependency 'rubocop-rake', '~> 0.6'
 end

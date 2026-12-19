@@ -24,9 +24,9 @@ gem build ruby-xz.gemspec
 gem install ruby-xz-*.gem
 ```
 
-Requires Ruby >= 3.0 and liblzma (`liblzma.so.5` / `liblzma.dylib`).
-On Ruby 4.0+, the `fiddle` gem is pulled in automatically (no longer a
-default gem).
+Requires Ruby >= 4.0 and liblzma (`liblzma.so.5` / `liblzma.dylib`).
+The `fiddle` gem is pulled in automatically (no longer a default gem in
+Ruby 4.0+).
 
 ## Usage
 

@@ -120,6 +120,14 @@ module XZ
       'lzma_reserved_enum reserved_enum2'
     ]
 
+    STREAM_DEFAULTS = {
+      next_in: nil, avail_in: 0, total_in: 0, next_out: nil, avail_out: 0, total_out: 0,
+      allocator: nil, internal: nil, reserved_ptr1: nil, reserved_ptr2: nil,
+      reserved_ptr3: nil, reserved_ptr4: nil, reserved_int1: 0, reserved_int2: 0,
+      reserved_int3: 0, reserved_int4: 0, reserved_enum1: LZMA_RESERVED_ENUM,
+      reserved_enum2: LZMA_RESERVED_ENUM
+    }.freeze
+
     # This method does basicly the same thing as the
     # LZMA_STREAM_INIT macro of liblzma. Pass it an instance of
     # LZMAStream that has not been initialised for use.
@@ -129,25 +137,8 @@ module XZ
     #   LibLZMA.LZMA_STREAM_INIT(stream)
     #   # ...do something with the stream...
     #   Fiddle.free(stream.to_ptr)
-    def self.LZMA_STREAM_INIT(stream)
-      stream.next_in        = nil
-      stream.avail_in       = 0
-      stream.total_in       = 0
-      stream.next_out       = nil
-      stream.avail_out      = 0
-      stream.total_out      = 0
-      stream.allocator      = nil
-      stream.internal       = nil
-      stream.reserved_ptr1  = nil
-      stream.reserved_ptr2  = nil
-      stream.reserved_ptr3  = nil
-      stream.reserved_ptr4  = nil
-      stream.reserved_int1  = 0
-      stream.reserved_int2  = 0
-      stream.reserved_int3  = 0
-      stream.reserved_int4  = 0
-      stream.reserved_enum1 = LZMA_RESERVED_ENUM
-      stream.reserved_enum2 = LZMA_RESERVED_ENUM
+    def self.LZMA_STREAM_INIT(stream) # rubocop:disable Naming/MethodName
+      STREAM_DEFAULTS.each { |field, value| stream.public_send(:"#{field}=", value) }
       stream
     end
 
@@ -159,19 +150,21 @@ module XZ
 
   # The class of the error that this library raises.
   class LZMAError < StandardError
+    MESSAGES = {
+      LibLZMA::LZMA_MEM_ERROR => "Couldn't allocate memory!",
+      LibLZMA::LZMA_MEMLIMIT_ERROR => 'Decoder ran out of (allowed) memory!',
+      LibLZMA::LZMA_FORMAT_ERROR => 'Unrecognized file format!',
+      LibLZMA::LZMA_OPTIONS_ERROR => 'Invalid options passed!',
+      LibLZMA::LZMA_DATA_ERROR => 'Archive is currupt.',
+      LibLZMA::LZMA_BUF_ERROR => 'Buffer unusable!',
+      LibLZMA::LZMA_PROG_ERROR => 'Program error--if you are sure your code is correct, ' \
+                                  'you may have found a bug in liblzma.'
+    }.freeze
+
     # Raises an appropriate exception if +val+ isn't a liblzma success code.
     def self.raise_if_necessary(val)
-      case val
-      when LibLZMA::LZMA_MEM_ERROR      then raise(self, "Couldn't allocate memory!")
-      when LibLZMA::LZMA_MEMLIMIT_ERROR then raise(self, 'Decoder ran out of (allowed) memory!')
-      when LibLZMA::LZMA_FORMAT_ERROR   then raise(self, 'Unrecognized file format!')
-      when LibLZMA::LZMA_OPTIONS_ERROR  then raise(self, 'Invalid options passed!')
-      when LibLZMA::LZMA_DATA_ERROR     then raise(self, 'Archive is currupt.')
-      when LibLZMA::LZMA_BUF_ERROR      then raise(self, 'Buffer unusable!')
-      when LibLZMA::LZMA_PROG_ERROR
-        raise(self, 'Program error--if you are sure your code is correct, ' +
-                  'you may have found a bug in liblzma.')
-      end
+      message = MESSAGES[val]
+      raise(self, message) if message
     end
   end
 end

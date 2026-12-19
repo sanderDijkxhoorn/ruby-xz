@@ -49,26 +49,10 @@ class TestXZHardening < Minitest::Test
   end
 
   def test_corrupt_archive_raises_and_does_not_leak_stream
-    # Failed decompressions must not grow the process significantly;
-    # before the ensure-fix each failure leaked liblzma state.
-    # Flip bytes inside the compressed stream so the decoder hits
-    # data/format errors on every attempt (truncation alone can still
-    # decode cleanly for tiny inputs).
     comp = XZ.compress('hello' * 1000)
-    raised = 0
-    200.times do |i|
-      corrupt = comp.dup
-      corrupt[10 + (i % (comp.bytesize - 20))] = ((corrupt.getbyte(10) + i) % 256).chr
-      begin
-        XZ.decompress(corrupt)
-      rescue XZ::LZMAError
-        raised += 1
-      end
-    end
+    raised = count_corrupt_errors(comp, 200)
 
     assert_operator raised, :>, 0, 'expected at least some corrupt inputs to raise'
-    # If we get here without OOM and the ensure-cleanup is in place,
-    # native state was released on every exception path.
   end
 
   def test_invalid_arguments
@@ -82,19 +66,32 @@ class TestXZHardening < Minitest::Test
     Tempfile.create(['plain', '.txt']) do |src|
       src.write('file content ' * 5000)
       src.flush
-      arc = "#{src.path}.xz"
-      out = "#{src.path}.out"
-      begin
-        bytes = XZ.compress_file(src.path, arc)
-
-        assert_operator bytes, :>, 0
-        XZ.decompress_file(arc, out)
-
-        assert_equal File.read(src.path), File.read(out)
-      ensure
-        FileUtils.rm_f(arc)
-        FileUtils.rm_f(out)
-      end
+      verify_file_roundtrip(src.path)
     end
+  end
+
+  private
+
+  def count_corrupt_errors(comp, attempts)
+    attempts.times.count do |i|
+      corrupt = comp.dup
+      corrupt[10 + (i % (comp.bytesize - 20))] = ((corrupt.getbyte(10) + i) % 256).chr
+      XZ.decompress(corrupt)
+      false
+    rescue XZ::LZMAError
+      true
+    end
+  end
+
+  def verify_file_roundtrip(src_path)
+    arc = "#{src_path}.xz"
+    out = "#{src_path}.out"
+
+    assert_operator XZ.compress_file(src_path, arc), :>, 0
+    XZ.decompress_file(arc, out)
+
+    assert_equal File.read(src_path), File.read(out)
+  ensure
+    FileUtils.rm_f([arc, out])
   end
 end

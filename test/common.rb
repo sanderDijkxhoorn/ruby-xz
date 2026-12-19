@@ -28,7 +28,6 @@
 
 require_relative '../lib/xz'
 
-require 'pathname'
 require 'tempfile'
 require 'minitest/autorun'
 

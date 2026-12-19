@@ -26,39 +26,39 @@
 # THE SOFTWARE.
 #++
 
-# An IO-like writer class for XZ-compressed data, allowing you to
-# write uncompressed data to a stream which ends up as compressed data
-# in a wrapped stream such as a file.
-#
-# A StreamWriter object actually wraps another IO object it writes the
-# XZ-compressed data to. Here’s an ASCII art image to demonstrate way
-# data flows when using StreamWriter to write to a compressed file:
-#
-#           +-----------------+  +------------+
-#   YOUR  =>|StreamWriter's   |=>|Wrapped IO's|=> ACTUAL
-#   DATA  =>|(liblzma) buffers|=>|buffers     |=>  FILE
-#           +-----------------+  +------------+
-#
-# This graphic also illustrates why it is unlikely to see written data
-# directly appear in the file on your harddisk; the data is cached at
-# least twice before it actually gets written out. Regarding file
-# closing that means that before you can be sure any pending data has
-# been written to the file you have to close both the StreamWriter
-# instance and then the wrapped IO object (in *exactly* that order,
-# otherwise data loss and unexpected exceptions may occur!).
-#
-# Calling the #close method closes both the XZ writer and the
-# underlying IO object in the correct order. This is akin to the
-# behaviour exposed by Ruby's own Zlib::GzipWriter class. If you
-# expressly don't want to close the underlying IO instance, you need
-# to manually call StreamWriter#finish and never call
-# StreamWriter#close. Instead, you then close your IO object manually
-# using IO#close once you're done with it.
-#
-# *NOTE*: Using #finish inside the +open+ method's block allows
-# you to continue using that writer's File instance as it is
-# returned by #finish.
 module XZ
+  # An IO-like writer class for XZ-compressed data, allowing you to
+  # write uncompressed data to a stream which ends up as compressed data
+  # in a wrapped stream such as a file.
+  #
+  # A StreamWriter object actually wraps another IO object it writes the
+  # XZ-compressed data to. Here’s an ASCII art image to demonstrate way
+  # data flows when using StreamWriter to write to a compressed file:
+  #
+  #           +-----------------+  +------------+
+  #   YOUR  =>|StreamWriter's   |=>|Wrapped IO's|=> ACTUAL
+  #   DATA  =>|(liblzma) buffers|=>|buffers     |=>  FILE
+  #           +-----------------+  +------------+
+  #
+  # This graphic also illustrates why it is unlikely to see written data
+  # directly appear in the file on your harddisk; the data is cached at
+  # least twice before it actually gets written out. Regarding file
+  # closing that means that before you can be sure any pending data has
+  # been written to the file you have to close both the StreamWriter
+  # instance and then the wrapped IO object (in *exactly* that order,
+  # otherwise data loss and unexpected exceptions may occur!).
+  #
+  # Calling the #close method closes both the XZ writer and the
+  # underlying IO object in the correct order. This is akin to the
+  # behaviour exposed by Ruby's own Zlib::GzipWriter class. If you
+  # expressly don't want to close the underlying IO instance, you need
+  # to manually call StreamWriter#finish and never call
+  # StreamWriter#close. Instead, you then close your IO object manually
+  # using IO#close once you're done with it.
+  #
+  # *NOTE*: Using #finish inside the +open+ method's block allows
+  # you to continue using that writer's File instance as it is
+  # returned by #finish.
   class StreamWriter < XZ::Stream
     # Compression level used for this writer (set on instanciation).
     attr_reader :level
@@ -119,7 +119,7 @@ module XZ
     #     file = xz.finish
     #     file.close # Don't forget to close it manually (or use xz.close instead of xz.finish above)
     def self.open(filename, **args)
-      file = File.open(filename, 'wb')
+      file = File.new(filename, 'wb')
       writer = new(file, **args)
 
       if block_given?
@@ -194,20 +194,12 @@ module XZ
     #     end # Here, `file' is closed.
     def initialize(delegate_io, level: 6, check: :crc64, extreme: false, external_encoding: nil)
       super(delegate_io)
-
-      raise(ArgumentError, 'Invalid compression level!')  unless (0..9).cover?(level)
-      raise(ArgumentError, 'Invalid checksum specified!') unless %i[none crc32 crc64 sha256].include?(check)
-
+      validate_options!(level, check)
       set_encoding(external_encoding) if external_encoding
 
       @check  = check
-      @level  = level
-      @level |= LibLZMA::LZMA_PRESET_EXTREME if extreme
-
-      res = XZ::LibLZMA.lzma_easy_encoder(@lzma_stream.to_ptr,
-                                          @level,
-                                          XZ::LibLZMA.const_get(:"LZMA_CHECK_#{@check.upcase}"))
-      XZ::LZMAError.raise_if_necessary(res)
+      @level  = extreme ? (level | LibLZMA::LZMA_PRESET_EXTREME) : level
+      init_encoder
     end
 
     # Mostly like IO#write. Additionally it raises an IOError
@@ -247,18 +239,26 @@ module XZ
     # IO#rewind.
     def rewind
       super
-
-      res = XZ::LibLZMA.lzma_easy_encoder(@lzma_stream.to_ptr,
-                                          @level,
-                                          XZ::LibLZMA.const_get(:"LZMA_CHECK_#{@check.upcase}"))
-      XZ::LZMAError.raise_if_necessary(res)
-
+      init_encoder
       0 # Mimic IO#rewind's return value
     end
 
     # Human-readable description
     def inspect
       "<#{self.class} pos=#{@pos} finished=#{@finished} closed=#{closed?} io=#{@delegate_io.inspect}>"
+    end
+
+    private
+
+    def validate_options!(level, check)
+      raise(ArgumentError, 'Invalid compression level!')  unless (0..9).cover?(level)
+      raise(ArgumentError, 'Invalid checksum specified!') unless %i[none crc32 crc64 sha256].include?(check)
+    end
+
+    def init_encoder
+      check_const = XZ::LibLZMA.const_get(:"LZMA_CHECK_#{@check.upcase}")
+      res = XZ::LibLZMA.lzma_easy_encoder(@lzma_stream.to_ptr, @level, check_const)
+      XZ::LZMAError.raise_if_necessary(res)
     end
   end
 end

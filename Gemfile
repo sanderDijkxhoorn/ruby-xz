@@ -4,8 +4,12 @@ source 'https://rubygems.org'
 
 gemspec
 
-# Development-only tools that are not gem dependencies.
-gem 'rubocop', require: false
-gem 'rubocop-minitest', require: false
-gem 'rubocop-performance', require: false
-gem 'rubocop-rake', require: false
+group :development, :test do
+  gem 'minitar', '~> 1.2'
+  gem 'minitest', '~> 6.1'
+  gem 'rake', '~> 13.4'
+  gem 'rubocop', '~> 1.93', require: false
+  gem 'rubocop-minitest', '~> 0.41', require: false
+  gem 'rubocop-performance', '~> 1.27', require: false
+  gem 'rubocop-rake', '~> 0.7', require: false
+end

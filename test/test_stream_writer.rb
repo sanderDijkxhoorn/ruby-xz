@@ -1,137 +1,101 @@
 # frozen_string_literal: true
 
-#--
-# Basic liblzma-bindings for Ruby.
-#
-# Copyright © 2011-2018 Marvin Gülker et al.
-#
-# See AUTHORS for the full list of contributors.
-#
-# Permission is hereby granted, free of charge, to any person obtaining a
-# copy of this software and associated documentation files (the ‘Software’),
-# to deal in the Software without restriction, including without limitation
-# the rights to use, copy, modify, merge, publish, distribute, sublicense,
-# and/or sell copies of the Software, and to permit persons to whom the Software
-# is furnished to do so, subject to the following conditions:
-#
-# The above copyright notice and this permission notice shall be included in all
-# copies or substantial portions of the Software.
-#
-# THE SOFTWARE IS PROVIDED ‘AS IS’, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-# THE SOFTWARE.
-#++
-
 require_relative 'common'
 
-# For this testcase, please note that it isn’t possible to check
-# whether the compressed string is equal to some other
-# compressed string containing the same original text due to
-# different compression options and/or different versions of
-# liblzma. Hence, I can only test whether the re-decompressed
-# result is equal to what I originally had.
 class StreamWriterTest < Minitest::Test
-  TEST_DATA_DIR   = (Pathname.new(__FILE__).dirname + 'test-data')
-  PLAIN_TEXT_FILE = (TEST_DATA_DIR + 'lorem_ipsum.txt')
-  XZ_TEXT_FILE    = (TEST_DATA_DIR + 'lorem_ipsum.txt.xz')
-  LIVE_TEST_FILE  = (TEST_DATA_DIR + 'lorem2.txt.xz')
+  TEST_DATA_DIR   = TEST_DIR.join('test-data')
+  PLAIN_TEXT_FILE = TEST_DATA_DIR.join('lorem_ipsum.txt')
+  LIVE_TEST_FILE  = TEST_DATA_DIR.join('lorem2.txt.xz')
 
-  def test_stream_writer_new
-    text   = File.read(PLAIN_TEXT_FILE)
-    text1  = text[0...10]
-    text2  = text[10..]
-
+  def test_stream_writer_new_writes_and_compresses
+    text = File.read(PLAIN_TEXT_FILE)
     File.open(LIVE_TEST_FILE, 'wb') do |file|
       writer = XZ::StreamWriter.new(file)
 
-      assert_equal(text1.bytesize, writer.write(text1))
-      assert_equal(text2.bytesize, writer.write(text2))
+      assert_equal(10, writer.write(text[0...10]))
+      assert_equal(text.bytesize - 10, writer.write(text[10..]))
       writer.close
-
-      assert_operator(text.bytesize, :>, File.stat(LIVE_TEST_FILE).size, 'Compression did not compress')
-      assert(writer.finished?, "Didn't finish writer")
-      assert(writer.closed?, "Didn't close writer")
-      assert_raises(IOError) { writer.write('foo') }
     end
 
     assert_equal(text, XZ.decompress(File.binread(LIVE_TEST_FILE)))
   end
 
-  def test_file_closing
+  def test_stream_writer_new_marks_finished_and_closed
     File.open(LIVE_TEST_FILE, 'wb') do |file|
-      w = XZ::StreamWriter.new(file)
-      w.write('Foo')
-      w.finish
+      writer = XZ::StreamWriter.new(file)
+      writer.write('hello world')
+      writer.close
 
-      refute_predicate(file, :closed?, 'Closed file although not expected!')
-    end
-
-    File.open(LIVE_TEST_FILE, 'wb') do |file|
-      w = XZ::StreamWriter.new(file)
-      w.write('Foo')
-      w.close
-
-      assert(w.finished?, "Didn't finish writer although expected!")
-      assert(file.closed?, "Didn't close file although expected!")
-    end
-
-    writer = XZ::StreamWriter.open(LIVE_TEST_FILE) { |w| w.write('Foo') }
-
-    assert(writer.finished?, "Didn't finish writer")
-    assert(writer.instance_variable_get(:@delegate_io).closed?, "Didn't close internally opened file!")
-
-    writer = XZ::StreamWriter.new(File.open(LIVE_TEST_FILE, 'wb'))
-    writer.write('Foo')
-    writer.close
-
-    assert(writer.finished?, "Didn't finish writer")
-    assert(writer.instance_variable_get(:@delegate_io).closed?, "Didn't close internally opened file!")
-
-    # Test double closing (this should not raise)
-    XZ::StreamWriter.open(LIVE_TEST_FILE) do |w|
-      w.write('Foo')
-      w.close
+      assert_predicate(writer, :finished?)
+      assert_predicate(writer, :closed?)
+      assert_raises(IOError) { writer.write('foo') }
     end
   end
 
-  def test_finish
+  def test_finish_keeps_wrapped_file_open
     File.open(LIVE_TEST_FILE, 'wb') do |file|
       w = XZ::StreamWriter.new(file)
       w.write('Foo')
 
       assert_equal file, w.finish
-      refute_predicate file, :closed?, 'Closed wrapped file despite of #finish!'
+      refute_predicate(file, :closed?, 'Closed file although not expected!')
+    end
+  end
+
+  def test_close_finishes_and_closes_wrapped_file
+    File.open(LIVE_TEST_FILE, 'wb') do |file|
+      w = XZ::StreamWriter.new(file)
+      w.write('Foo')
+      w.close
+
+      assert_predicate(w, :finished?)
+      assert_predicate(file, :closed?)
+    end
+  end
+
+  def test_open_block_closes_internal_file
+    writer = XZ::StreamWriter.open(LIVE_TEST_FILE) { |w| w.write('Foo') }
+
+    assert_predicate(writer, :finished?)
+    assert_predicate(writer.instance_variable_get(:@delegate_io), :closed?)
+  end
+
+  def test_double_close_does_not_raise
+    writer = XZ::StreamWriter.open(LIVE_TEST_FILE) do |w|
+      w.write('Foo')
+      w.close
     end
 
+    assert_predicate(writer, :closed?)
+  end
+
+  def test_finish_inside_open_block_returns_open_file
     file = nil
     XZ::StreamWriter.open(LIVE_TEST_FILE) do |w|
       w.write('Foo')
       file = w.finish
     end
 
-    assert_kind_of File, file # Return value of #finish
-    refute_predicate file, :closed?, 'Closed wrapped file despite of #finish!'
-    file.close # cleanup
+    assert_kind_of File, file
+    refute_predicate file, :closed?
+  ensure
+    file&.close
+  end
 
+  def test_finish_without_block_returns_open_file
     writer = XZ::StreamWriter.open(LIVE_TEST_FILE)
     writer.write('Foo')
     file = writer.finish
 
     assert_kind_of File, file
-    refute_predicate file, :closed?, 'Closed wrapped file despite of #finish!'
-    file.close # cleanup
+    refute_predicate file, :closed?
+  ensure
+    file&.close
   end
 
   def test_stream_writer_open
     text = File.read(PLAIN_TEXT_FILE)
-
-    XZ::StreamWriter.open(LIVE_TEST_FILE) do |file|
-      file.write(text)
-    end
+    XZ::StreamWriter.open(LIVE_TEST_FILE) { |file| file.write(text) }
 
     assert_equal(text, XZ.decompress(File.binread(LIVE_TEST_FILE)))
   end

@@ -58,7 +58,7 @@ module XZ
     private_class_method :build_for_file
 
     # Creates a new instance that is wrapped around the given IO object.
-    def initialize(delegate_io, memory_limit: XZ::LibLZMA::UINT64_MAX, flags: [:tell_unsupported_check],
+    def initialize(delegate_io, memory_limit: XZ::DEFAULT_MEMORY_LIMIT, flags: [:tell_unsupported_check],
                    external_encoding: nil, internal_encoding: nil)
       super(delegate_io)
       validate_options!(memory_limit, external_encoding, internal_encoding)

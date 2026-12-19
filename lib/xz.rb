@@ -45,23 +45,6 @@ module XZ
   DEFAULT_MEMORY_LIMIT = 256 * 1024 * 1024
 
   class << self
-    # Force ruby-xz to be silent about deprecations. Using this is
-    # discouraged so that you are aware of upcoming changes to the
-    # API. However, if your standard error stream is closed,
-    # outputting the deprecation notices might result in an exception,
-    # so this method allows you to surpress these notices. Ensure you
-    # read the HISTORY.rdoc file carefully instead.
-    attr_writer :disable_deprecation_notices
-
-    # Output a deprecation notice.
-    def deprecate(msg) # :nodoc:
-      @disable_deprecation_notices ||= false
-
-      return if @disable_deprecation_notices
-
-      warn("DEPRECATION NOTICE: #{msg}\n#{caller.drop(1).join("\n\t")}")
-    end
-
     # call-seq:
     #   decompress_stream(io [, kw ] )                 → a_string
     #   decompress_stream(io [, kw ] ] ){|chunk| ... } → an_integer
@@ -82,9 +65,10 @@ module XZ
     #
     # ==== Keyword arguments
     #
-    # [memory_limit (+UINT64_MAX+)]
-    #   If not XZ::LibLZMA::UINT64_MAX, makes liblzma
-    #   use no more memory than +memory_limit+ bytes.
+    # [memory_limit (+DEFAULT_MEMORY_LIMIT+)]
+    #   Makes liblzma use no more memory than +memory_limit+ bytes
+    #   (defaults to XZ::DEFAULT_MEMORY_LIMIT, 256 MiB). Pass
+    #   XZ::LibLZMA::UINT64_MAX to disable the limit.
     #
     # [flags (<tt>[:tell_unsupported_check]</tt>)]
     #   Additional flags

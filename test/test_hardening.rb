@@ -23,6 +23,28 @@ class TestXZHardening < Minitest::Test
     assert_operator XZ::DEFAULT_MEMORY_LIMIT, :<, XZ::LibLZMA::UINT64_MAX
   end
 
+  def test_stream_reader_default_memory_limit
+    reader = XZ::StreamReader.new(StringIO.new(XZ.compress('hello')))
+
+    assert_equal XZ::DEFAULT_MEMORY_LIMIT, reader.memory_limit
+  ensure
+    reader&.close
+  end
+
+  def test_no_dead_deprecation_methods
+    refute_respond_to XZ, :deprecate
+    refute_respond_to XZ, :disable_deprecation_notices=
+  end
+
+  def test_gemspec_changelog_uri_points_to_existing_file
+    root = File.expand_path('..', __dir__)
+    spec = Gem::Specification.load(File.join(root, 'ruby-xz.gemspec'))
+    changelog_file = File.basename(spec.metadata['changelog_uri'])
+
+    assert_equal 'CHANGELOG.md', changelog_file
+    assert_path_exists File.join(root, changelog_file)
+  end
+
   def test_decompression_bomb_is_capped
     # A highly compressible archive: tiny input, huge output. liblzma's
     # memory_limit bounds the *decoder's* working memory; with the new

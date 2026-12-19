@@ -1,4 +1,5 @@
-# -*- coding: utf-8 -*-
+# frozen_string_literal: true
+
 #--
 # Basic liblzma-bindings for Ruby.
 #
@@ -26,12 +27,10 @@
 #++
 
 module XZ
-
   # This is an internal API not meant for users of ruby-xz.
   # This mixin modules defines some helper functions on top
   # of Fiddle's functionality.
   module FiddleHelper # :nodoc:
-
     # Define constants that have numeric constants assigned as if
     # it was a C enum definition. You can specificy values explicitely
     # or rely on the implicit incrementation; the first implicit value
@@ -60,9 +59,7 @@ module XZ
 
       # Cater for the last element in case it is not an explicit
       # value that has already been assigned above.
-      unless args.last.respond_to?(:to_int)
-        const_set(args.last, @next_enum_val)
-      end
+      const_set(args.last, @next_enum_val) unless args.last.respond_to?(:to_int)
 
       @next_enum_val = 0
       nil
@@ -73,19 +70,15 @@ module XZ
     # be opened.
     def dlloadanyof(*names)
       names.each do |name|
-        begin
-          dlload(name)
-        rescue Fiddle::DLError
-          # Continue with next one
-        else
-          # Success
-          return name
-        end
+        dlload(name)
+      rescue Fiddle::DLError
+      # Continue with next one
+      else
+        # Success
+        return name
       end
 
       raise Fiddle::DLError, "Failed to open any of these shared object files: #{names.join(', ')}"
     end
-
   end
-
 end

@@ -1,4 +1,5 @@
-# -*- coding: utf-8 -*-
+# frozen_string_literal: true
+
 #--
 # Basic liblzma-bindings for Ruby.
 #
@@ -26,7 +27,6 @@
 #++
 
 module XZ
-
   # This module wraps functions and enums provided by liblzma.
   # It contains the direct mapping to the underlying C functions;
   # you should never have to use this. It's the lowlevel API
@@ -37,8 +37,8 @@ module XZ
 
     dlloadanyof 'liblzma.so.5', 'liblzma.so', 'liblzma.5.dylib', 'liblzma.dylib', 'liblzma'
 
-    typealias "uint32_t", "unsigned int"
-    typealias "uint64_t", "unsigned long long"
+    typealias 'uint32_t', 'unsigned int'
+    typealias 'uint64_t', 'unsigned long long'
 
     # lzma_ret enum
     enum :LZMA_OK, 0, :LZMA_STREAM_END, 1, :LZMA_NO_CHECK, 2,
@@ -56,7 +56,7 @@ module XZ
     # The maximum value of an uint64_t, as defined by liblzma.
     # Should be the same as
     #   (2 ** 64) - 1
-    UINT64_MAX = 18446744073709551615
+    UINT64_MAX = 18_446_744_073_709_551_615
 
     # Activates extreme compression. Same as xz's "-e" commandline switch.
     LZMA_PRESET_EXTREME = 1 << 31
@@ -69,11 +69,11 @@ module XZ
 
     # For access convenience of the above flags.
     LZMA_DECODE_FLAGS = {
-      :tell_no_check          => LZMA_TELL_NO_CHECK,
-      :tell_unsupported_check => LZMA_TELL_UNSUPPORTED_CHECK,
-      :tell_any_check         => LZMA_TELL_ANY_CHECK,
-      :concatenated           => LZMA_CONCATENATED,
-      :ignore_check           => LZMA_IGNORE_CHECK
+      tell_no_check: LZMA_TELL_NO_CHECK,
+      tell_unsupported_check: LZMA_TELL_UNSUPPORTED_CHECK,
+      tell_any_check: LZMA_TELL_ANY_CHECK,
+      concatenated: LZMA_CONCATENATED,
+      ignore_check: LZMA_IGNORE_CHECK
     }.freeze
 
     # Placeholder enum used by liblzma for later additions.
@@ -84,10 +84,10 @@ module XZ
          :LZMA_CHECK_CRC64, 4, :LZMA_CHECK_SHA256, 10
 
     # Aliases for the enums as fiddle only understands plain int
-    typealias "lzma_ret", "int"
-    typealias "lzma_check", "int"
-    typealias "lzma_action", "int"
-    typealias "lzma_reserved_enum", "int"
+    typealias 'lzma_ret', 'int'
+    typealias 'lzma_check', 'int'
+    typealias 'lzma_action', 'int'
+    typealias 'lzma_reserved_enum', 'int'
 
     # lzma_stream struct. When creating one with ::malloc, use
     # ::LZMA_STREAM_INIT to make it ready for use.
@@ -100,24 +100,24 @@ module XZ
     # To wrap an existing instance, call ::new with the
     # Fiddle::Pointer to wrap as an argument.
     LZMAStream = struct [
-      "uint8_t* next_in",
-      "size_t avail_in",
-      "uint64_t total_in",
-      "uint8_t* next_out",
-      "size_t avail_out",
-      "uint64_t total_out",
-      "void* allocator",
-      "void* internal",
-      "void* reserved_ptr1",
-      "void* reserved_ptr2",
-      "void* reserved_ptr3",
-      "void* reserved_ptr4",
-      "uint64_t reserved_int1",
-      "uint64_t reserved_int2",
-      "size_t reserved_int3",
-      "size_t reserved_int4",
-      "lzma_reserved_enum reserved_enum1",
-      "lzma_reserved_enum reserved_enum2"
+      'uint8_t* next_in',
+      'size_t avail_in',
+      'uint64_t total_in',
+      'uint8_t* next_out',
+      'size_t avail_out',
+      'uint64_t total_out',
+      'void* allocator',
+      'void* internal',
+      'void* reserved_ptr1',
+      'void* reserved_ptr2',
+      'void* reserved_ptr3',
+      'void* reserved_ptr4',
+      'uint64_t reserved_int1',
+      'uint64_t reserved_int2',
+      'size_t reserved_int3',
+      'size_t reserved_int4',
+      'lzma_reserved_enum reserved_enum1',
+      'lzma_reserved_enum reserved_enum2'
     ]
 
     # This method does basicly the same thing as the
@@ -151,29 +151,27 @@ module XZ
       stream
     end
 
-    extern "lzma_ret lzma_easy_encoder(lzma_stream*, uint32_t, lzma_check)"
-    extern "lzma_ret lzma_code(lzma_stream*, lzma_action)"
-    extern "lzma_ret lzma_stream_decoder(lzma_stream*, uint64_t, uint32_t)"
-    extern "void lzma_end(lzma_stream*)"
-
+    extern 'lzma_ret lzma_easy_encoder(lzma_stream*, uint32_t, lzma_check)'
+    extern 'lzma_ret lzma_code(lzma_stream*, lzma_action)'
+    extern 'lzma_ret lzma_stream_decoder(lzma_stream*, uint64_t, uint32_t)'
+    extern 'void lzma_end(lzma_stream*)'
   end
 
   # The class of the error that this library raises.
   class LZMAError < StandardError
-
     # Raises an appropriate exception if +val+ isn't a liblzma success code.
     def self.raise_if_necessary(val)
       case val
       when LibLZMA::LZMA_MEM_ERROR      then raise(self, "Couldn't allocate memory!")
-      when LibLZMA::LZMA_MEMLIMIT_ERROR then raise(self, "Decoder ran out of (allowed) memory!")
-      when LibLZMA::LZMA_FORMAT_ERROR   then raise(self, "Unrecognized file format!")
-      when LibLZMA::LZMA_OPTIONS_ERROR  then raise(self, "Invalid options passed!")
-      when LibLZMA::LZMA_DATA_ERROR     then raise(self, "Archive is currupt.")
-      when LibLZMA::LZMA_BUF_ERROR      then raise(self, "Buffer unusable!")
-      when LibLZMA::LZMA_PROG_ERROR     then raise(self, "Program error--if you're sure your code is correct, you may have found a bug in liblzma.")
+      when LibLZMA::LZMA_MEMLIMIT_ERROR then raise(self, 'Decoder ran out of (allowed) memory!')
+      when LibLZMA::LZMA_FORMAT_ERROR   then raise(self, 'Unrecognized file format!')
+      when LibLZMA::LZMA_OPTIONS_ERROR  then raise(self, 'Invalid options passed!')
+      when LibLZMA::LZMA_DATA_ERROR     then raise(self, 'Archive is currupt.')
+      when LibLZMA::LZMA_BUF_ERROR      then raise(self, 'Buffer unusable!')
+      when LibLZMA::LZMA_PROG_ERROR
+        raise(self, 'Program error--if you are sure your code is correct, ' +
+                  'you may have found a bug in liblzma.')
       end
     end
-
   end
-
 end

@@ -1,4 +1,5 @@
-# -*- coding: utf-8 -*-
+# frozen_string_literal: true
+
 #--
 # Basic liblzma-bindings for Ruby.
 #
@@ -25,39 +26,41 @@
 # THE SOFTWARE.
 #++
 
-require "pathname"
-require "fiddle"
-require "fiddle/import"
-require "stringio"
-require "forwardable"
+require 'pathname'
+require 'fiddle'
+require 'fiddle/import'
+require 'stringio'
+require 'forwardable'
 
 # The namespace and main module of this library. Each method of this
 # module may raise exceptions of class XZ::LZMAError, which is not
 # named in the methods' documentations anymore.
 module XZ
-
   # Number of bytes read in one chunk.
   CHUNK_SIZE = 4096
 
-  class << self
+  # Default upper bound (in bytes) for the memory liblzma's decoder
+  # may use. Previously this defaulted to UINT64_MAX (unlimited),
+  # which allowed decompression-bomb DoS from tiny crafted archives.
+  # Callers may still pass a larger explicit +memory_limit+.
+  DEFAULT_MEMORY_LIMIT = 256 * 1024 * 1024
 
+  class << self
     # Force ruby-xz to be silent about deprecations. Using this is
     # discouraged so that you are aware of upcoming changes to the
     # API. However, if your standard error stream is closed,
     # outputting the deprecation notices might result in an exception,
     # so this method allows you to surpress these notices. Ensure you
     # read the HISTORY.rdoc file carefully instead.
-    def disable_deprecation_notices=(bool)
-      @disable_deprecation_notices = bool
-    end
+    attr_writer :disable_deprecation_notices
 
     # Output a deprecation notice.
     def deprecate(msg) # :nodoc:
       @disable_deprecation_notices ||= false
 
-      unless @disable_deprecation_notices
-        $stderr.puts("DEPRECATION NOTICE: #{msg}\n#{caller.drop(1).join("\n\t")}")
-      end
+      return if @disable_deprecation_notices
+
+      warn("DEPRECATION NOTICE: #{msg}\n#{caller.drop(1).join("\n\t")}")
     end
 
     # call-seq:
@@ -178,9 +181,13 @@ module XZ
     # unfortunate place. To avoid this, do not request internal encoding
     # conversion when using the block form, but instead transcode
     # the data manually after you have decompressed the entire data.
-    def decompress_stream(io, memory_limit: LibLZMA::UINT64_MAX, flags: [:tell_unsupported_check], external_encoding: nil, internal_encoding: nil, &block)
-      raise(ArgumentError, "Invalid memory limit set!") unless memory_limit > 0 && memory_limit <= LibLZMA::UINT64_MAX
-      raise(ArgumentError, "external_encoding must be set if internal_encoding transcoding is requested") if internal_encoding && !external_encoding
+    def decompress_stream(io, memory_limit: DEFAULT_MEMORY_LIMIT, flags: [:tell_unsupported_check],
+                          external_encoding: nil, internal_encoding: nil, &block)
+      raise(ArgumentError, 'Invalid memory limit set!') unless memory_limit.positive? && memory_limit <= LibLZMA::UINT64_MAX
+      if internal_encoding && !external_encoding
+        raise(ArgumentError,
+              'external_encoding must be set if internal_encoding transcoding is requested')
+      end
 
       # The ArgumentError above is only about the concrete arguments
       # (to sync with Ruby's IO API), not about the implied internal
@@ -196,31 +203,35 @@ module XZ
 
       stream = LibLZMA::LZMAStream.malloc
       LibLZMA.LZMA_STREAM_INIT(stream)
-      res = LibLZMA.lzma_stream_decoder(stream.to_ptr,
-                                        memory_limit,
-                                        allflags)
 
-      LZMAError.raise_if_necessary(res)
+      begin
+        res = LibLZMA.lzma_stream_decoder(stream.to_ptr,
+                                          memory_limit,
+                                          allflags)
 
-      res = ""
-      res.encode!(Encoding::BINARY)
-      if block_given?
-        res = lzma_code(io, stream) do |chunk|
-          chunk = chunk.dup # Do not write somewhere into the fiddle pointer while encoding (-> can segfault)
-          chunk.force_encoding(external_encoding) if external_encoding
-          chunk.encode!(internal_encoding)        if internal_encoding
-          yield(chunk)
+        LZMAError.raise_if_necessary(res)
+
+        res = String.new(encoding: Encoding::BINARY)
+        if block_given?
+          res = lzma_code(io, stream) do |chunk|
+            chunk = chunk.dup # Do not write somewhere into the fiddle pointer while encoding (-> can segfault)
+            chunk.force_encoding(external_encoding) if external_encoding
+            chunk.encode!(internal_encoding)        if internal_encoding
+            yield(chunk)
+          end
+        else
+          lzma_code(io, stream) { |chunk| res << chunk }
+          res.force_encoding(external_encoding) if external_encoding
+          res.encode!(internal_encoding)        if internal_encoding
         end
-      else
-        lzma_code(io, stream){|chunk| res << chunk}
-        res.force_encoding(external_encoding) if external_encoding
-        res.encode!(internal_encoding)        if internal_encoding
+
+        res = stream.total_out if block_given?
+      ensure
+        # Always release native liblzma state and the struct, even when
+        # an exception (e.g. a corrupt archive) unwinds this method.
+        LibLZMA.lzma_end(stream.to_ptr)
+        Fiddle.free stream.to_ptr
       end
-
-      LibLZMA.lzma_end(stream.to_ptr)
-      res = stream.total_out if block_given?
-
-      Fiddle.free stream.to_ptr
       res
     end
     alias decode_stream decompress_stream
@@ -297,32 +308,41 @@ module XZ
     # receive in the block (+chunk+) above is binary data (compressed
     # data) and as such encoded as BINARY.
     def compress_stream(io, level: 6, check: :crc64, extreme: false, &block)
-      raise(ArgumentError, "Invalid compression level!") unless (0..9).include?(level)
-      raise(ArgumentError, "Invalid checksum specified!") unless [:none, :crc32, :crc64, :sha256].include?(check)
+      raise(ArgumentError, 'Invalid compression level!') unless (0..9).cover?(level)
+      raise(ArgumentError, 'Invalid checksum specified!') unless %i[none crc32 crc64 sha256].include?(check)
 
       level |= LibLZMA::LZMA_PRESET_EXTREME if extreme
 
       stream = LibLZMA::LZMAStream.malloc
       LibLZMA::LZMA_STREAM_INIT(stream)
-      res = LibLZMA.lzma_easy_encoder(stream.to_ptr,
-                                      level,
-                                      LibLZMA.const_get(:"LZMA_CHECK_#{check.upcase}"))
+      begin
+        res = LibLZMA.lzma_easy_encoder(stream.to_ptr,
+                                        level,
+                                        LibLZMA.const_get(:"LZMA_CHECK_#{check.upcase}"))
 
-      LZMAError.raise_if_necessary(res)
+        LZMAError.raise_if_necessary(res)
+      rescue StandardError
+        Fiddle.free stream.to_ptr
+        raise
+      end
 
-      res = ""
-      res.encode!(Encoding::BINARY)
+      res = String.new(encoding: Encoding::BINARY)
       if block_given?
         res = lzma_code(io, stream, &block)
       else
-        lzma_code(io, stream){|chunk| res << chunk}
+        lzma_code(io, stream) { |chunk| res << chunk }
       end
 
-      LibLZMA.lzma_end(stream.to_ptr)
       res = stream.total_out if block_given?
-
-      Fiddle.free stream.to_ptr
       res
+    ensure
+      # Always release native liblzma state and the struct, even when
+      # an exception unwinds this method (stream may be nil if the
+      # encoder could not be initialized at all).
+      if stream
+        LibLZMA.lzma_end(stream.to_ptr)
+        Fiddle.free stream.to_ptr
+      end
     end
     alias encode_stream compress_stream
 
@@ -352,8 +372,8 @@ module XZ
     # This method is safe to use with big files, because files are not
     # loaded into memory completely at once.
     def compress_file(in_file, out_file, **args)
-      File.open(in_file, "rb") do |i_file|
-        File.open(out_file, "wb") do |o_file|
+      File.open(in_file, 'rb') do |i_file|
+        File.open(out_file, 'wb') do |o_file|
           compress_stream(i_file, **args) do |chunk|
             o_file.write(chunk)
           end
@@ -443,8 +463,8 @@ module XZ
     # This method is safe to use with big files, because files are not
     # loaded into memory completely at once.
     def decompress_file(in_file, out_file, **args)
-      File.open(in_file, "rb") do |i_file|
-        File.open(out_file, "wb") do |o_file|
+      File.open(in_file, 'rb') do |i_file|
+        File.open(out_file, 'wb') do |o_file|
           decompress_stream(i_file, internal_encoding: nil, external_encoding: Encoding::BINARY, **args) do |chunk|
             o_file.write(chunk)
           end
@@ -465,51 +485,53 @@ module XZ
       input_buffer_p  = Fiddle::Pointer.malloc(CHUNK_SIZE)
       output_buffer_p = Fiddle::Pointer.malloc(CHUNK_SIZE)
 
-      while str = io.read(CHUNK_SIZE)
-        input_buffer_p[0, str.bytesize] = str
+      begin
+        while (str = io.read(CHUNK_SIZE))
+          input_buffer_p[0, str.bytesize] = str
 
-        # Set the data for compressing
-        stream.next_in  = input_buffer_p
-        stream.avail_in = str.bytesize
+          # Set the data for compressing
+          stream.next_in  = input_buffer_p
+          stream.avail_in = str.bytesize
 
-        # Now loop until we gathered all the data in
-        # stream[:next_out]. Depending on the amount of data, this may
-        # not fit into the buffer, meaning that we have to provide a
-        # pointer to a "new" buffer that liblzma can write into. Since
-        # liblzma already set stream[:avail_in] to 0 in the first
-        # iteration, the extra call to the lzma_code() function
-        # doesn't hurt (indeed the pipe_comp example from liblzma
-        # handles it this way too). Sometimes it happens that the
-        # compressed data is bigger than the original (notably when
-        # the amount of data to compress is small).
-        loop do
-          # Prepare for getting the compressed_data
-          stream.next_out  = output_buffer_p
-          stream.avail_out = CHUNK_SIZE
+          # Now loop until we gathered all the data in
+          # stream[:next_out]. Depending on the amount of data, this may
+          # not fit into the buffer, meaning that we have to provide a
+          # pointer to a "new" buffer that liblzma can write into. Since
+          # liblzma already set stream[:avail_in] to 0 in the first
+          # iteration, the extra call to the lzma_code() function
+          # doesn't hurt (indeed the pipe_comp example from liblzma
+          # handles it this way too). Sometimes it happens that the
+          # compressed data is bigger than the original (notably when
+          # the amount of data to compress is small).
+          loop do
+            # Prepare for getting the compressed_data
+            stream.next_out  = output_buffer_p
+            stream.avail_out = CHUNK_SIZE
 
-          # Compress the data
-          res = if io.eof?
-            LibLZMA.lzma_code(stream.to_ptr, LibLZMA::LZMA_FINISH)
-          else
-            LibLZMA.lzma_code(stream.to_ptr, LibLZMA::LZMA_RUN)
+            # Compress the data
+            res = if io.eof?
+                    LibLZMA.lzma_code(stream.to_ptr, LibLZMA::LZMA_FINISH)
+                  else
+                    LibLZMA.lzma_code(stream.to_ptr, LibLZMA::LZMA_RUN)
+                  end
+            check_lzma_code_retval(res)
+
+            # Write the compressed data
+            # Note: avail_out gives how much space is left after the new data
+            data = output_buffer_p[0, CHUNK_SIZE - stream.avail_out]
+            yield(data)
+
+            # If the buffer is completely filled, it's likely that there
+            # is more data liblzma wants to hand to us. Start a new
+            # iteration, but don't provide new input data.
+            break unless stream.avail_out.zero?
           end
-          check_lzma_code_retval(res)
-
-          # Write the compressed data
-          # Note: avail_out gives how much space is left after the new data
-          data = output_buffer_p[0, CHUNK_SIZE - stream.avail_out]
-          yield(data)
-
-          # If the buffer is completely filled, it's likely that there
-          # is more data liblzma wants to hand to us. Start a new
-          # iteration, but don't provide new input data.
-          break unless stream.avail_out == 0
-        end #loop
-      end #while
-
-      Fiddle.free input_buffer_p
-      Fiddle.free output_buffer_p
-    end #lzma_code
+        end
+      ensure
+        Fiddle.free input_buffer_p
+        Fiddle.free output_buffer_p
+      end
+    end
 
     # Checks for errors and warnings that can be derived from the
     # return value of the lzma_code() function and shows them if
@@ -523,14 +545,12 @@ module XZ
         LZMAError.raise_if_necessary(code)
       end
     end
-
-  end #class << self
-
+  end
 end
 
-require_relative "xz/version"
-require_relative "xz/fiddle_helper"
-require_relative "xz/lib_lzma"
-require_relative "xz/stream"
-require_relative "xz/stream_writer"
-require_relative "xz/stream_reader"
+require_relative 'xz/version'
+require_relative 'xz/fiddle_helper'
+require_relative 'xz/lib_lzma'
+require_relative 'xz/stream'
+require_relative 'xz/stream_writer'
+require_relative 'xz/stream_reader'

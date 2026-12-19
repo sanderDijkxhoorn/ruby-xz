@@ -1,4 +1,5 @@
-# -*- coding: utf-8 -*-
+# frozen_string_literal: true
+
 #--
 # Basic liblzma-bindings for Ruby.
 #
@@ -25,11 +26,11 @@
 # THE SOFTWARE.
 #++
 
-require_relative "../lib/xz"
+require_relative '../lib/xz'
 
-require "pathname"
-require "tempfile"
-require "minitest/autorun"
+require 'pathname'
+require 'tempfile'
+require 'minitest/autorun'
 
 # This is the absolute path to the test/ directory.
 TEST_DIR = Pathname.new(__FILE__).dirname

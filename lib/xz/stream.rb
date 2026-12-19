@@ -1,4 +1,5 @@
-# -*- coding: utf-8 -*-
+# frozen_string_literal: true
+
 #--
 # Basic liblzma-bindings for Ruby.
 #
@@ -56,414 +57,415 @@
 # their internal encoding to Encoding.default_internal. You can use
 # #set_encoding or pass appropriate arguments to the +new+ method to
 # change these encodings per-instance.
-class XZ::Stream
-  extend Forwardable
+require 'English'
+module XZ
+  class Stream
+    extend Forwardable
 
-  def_delegator :@delegate_io, :"autoclose="
-  def_delegator :@delegate_io, :"autoclose?"
-  def_delegator :@delegate_io, :binmode
-  def_delegator :@delegate_io, :"binmode?"
-  def_delegator :@delegate_io, :"close_on_exec="
-  def_delegator :@delegate_io, :"close_on_exec?"
-  def_delegator :@delegate_io, :fcntl
-  def_delegator :@delegate_io, :fdatasync
-  def_delegator :@delegate_io, :fileno
-  def_delegator :@delegate_io, :to_i
-  def_delegator :@delegate_io, :flush # TODO: liblzma might have its own flush method that should be used
-  def_delegator :@delegate_io, :fsync
-  def_delegator :@delegate_io, :ioctl
-  def_delegator :@delegate_io, :isatty
-  def_delegator :@delegate_io, :pid
-  #def_delegator :@delegate_io, :stat # If this is available the minitar gem thinks it's a File and wants to seek it O_o
-  def_delegator :@delegate_io, :sync # TODO: use liblzma's own syncing functionality?
-  def_delegator :@delegate_io, :"sync=" # TODO: use liblzma's own syncing functionality?
-  def_delegator :@delegate_io, :"tty?"
+    def_delegator :@delegate_io, :'autoclose='
+    def_delegator :@delegate_io, :autoclose?
+    def_delegator :@delegate_io, :binmode
+    def_delegator :@delegate_io, :binmode?
+    def_delegator :@delegate_io, :'close_on_exec='
+    def_delegator :@delegate_io, :close_on_exec?
+    def_delegator :@delegate_io, :fcntl
+    def_delegator :@delegate_io, :fdatasync
+    def_delegator :@delegate_io, :fileno
+    def_delegator :@delegate_io, :to_i
+    def_delegator :@delegate_io, :flush # TODO: liblzma might have its own flush method that should be used
+    def_delegator :@delegate_io, :fsync
+    def_delegator :@delegate_io, :ioctl
+    def_delegator :@delegate_io, :isatty
+    def_delegator :@delegate_io, :pid
+    # def_delegator :@delegate_io, :stat # If this is available the minitar gem thinks it's a File and wants to seek it O_o
+    def_delegator :@delegate_io, :sync # TODO: use liblzma's own syncing functionality?
+    def_delegator :@delegate_io, :'sync=' # TODO: use liblzma's own syncing functionality?
+    def_delegator :@delegate_io, :tty?
 
-  # Like IO#lineno and IO#lineno=.
-  attr_accessor :lineno
+    # Like IO#lineno and IO#lineno=.
+    attr_accessor :lineno
 
-  # Returns the encoding used inside the compressed data stream.
-  # Like IO#external_encoding.
-  attr_reader :external_encoding
+    # Returns the encoding used inside the compressed data stream.
+    # Like IO#external_encoding.
+    attr_reader :external_encoding
 
-  # When compressed data is read, the decompressed data is transcoded
-  # from the external_encoding to this encoding. If this encoding is
-  # nil, no transcoding happens.
-  attr_reader :internal_encoding
+    # When compressed data is read, the decompressed data is transcoded
+    # from the external_encoding to this encoding. If this encoding is
+    # nil, no transcoding happens.
+    attr_reader :internal_encoding
 
-  # Private API only for use by subclasses.
-  def initialize(delegate_io) # :nodoc:
-    @delegate_io = delegate_io
-    @lzma_stream = XZ::LibLZMA::LZMAStream.malloc
-    XZ::LibLZMA::LZMA_STREAM_INIT(@lzma_stream)
+    # Private API only for use by subclasses.
+    def initialize(delegate_io) # :nodoc:
+      @delegate_io = delegate_io
+      @lzma_stream = XZ::LibLZMA::LZMAStream.malloc
+      XZ::LibLZMA::LZMA_STREAM_INIT(@lzma_stream)
 
-    @finished = false
-    @lineno = 0
-    @pos = 0
-    @external_encoding = Encoding.default_external
-    @internal_encoding = Encoding.default_internal
-    @transcode_options = {}
-    @input_buffer_p  = Fiddle::Pointer.malloc(XZ::CHUNK_SIZE)
-    @output_buffer_p = Fiddle::Pointer.malloc(XZ::CHUNK_SIZE)
-  end
+      @finished = false
+      @lineno = 0
+      @pos = 0
+      @external_encoding = Encoding.default_external
+      @internal_encoding = Encoding.default_internal
+      @transcode_options = {}
+      @input_buffer_p  = Fiddle::Pointer.malloc(XZ::CHUNK_SIZE)
+      @output_buffer_p = Fiddle::Pointer.malloc(XZ::CHUNK_SIZE)
+    end
 
-  # Pass the given +str+ into libzlma's lzma_code() function.
-  # +action+ is either LibLZMA::LZMA_RUN (still working) or
-  # LibLZMA::LZMA_FINISH (this is the last piece).
-  def lzma_code(str, action) # :nodoc:
-    previous_encoding = str.encoding
-    str.force_encoding(Encoding::BINARY) # Need to operate on bytes now
+    # Pass the given +str+ into libzlma's lzma_code() function.
+    # +action+ is either LibLZMA::LZMA_RUN (still working) or
+    # LibLZMA::LZMA_FINISH (this is the last piece).
+    def lzma_code(str, action) # :nodoc:
+      previous_encoding = str.encoding
+      str.force_encoding(Encoding::BINARY) # Need to operate on bytes now
 
-    begin
-      pos = 0
-      until pos > str.bytesize # Do not use >=, that conflicts with #lzma_finish
-        substr = str[pos, XZ::CHUNK_SIZE]
-        @input_buffer_p[0, substr.bytesize] = substr
-        pos += XZ::CHUNK_SIZE
+      begin
+        pos = 0
+        until pos > str.bytesize # Do not use >=, that conflicts with #lzma_finish
+          substr = str[pos, XZ::CHUNK_SIZE]
+          @input_buffer_p[0, substr.bytesize] = substr
+          pos += XZ::CHUNK_SIZE
 
-        @lzma_stream.next_in  = @input_buffer_p
-        @lzma_stream.avail_in = substr.bytesize
+          @lzma_stream.next_in  = @input_buffer_p
+          @lzma_stream.avail_in = substr.bytesize
 
-        loop do
-          @lzma_stream.next_out  = @output_buffer_p
-          @lzma_stream.avail_out = XZ::CHUNK_SIZE
-          res = XZ::LibLZMA.lzma_code(@lzma_stream.to_ptr, action)
-          XZ.send :check_lzma_code_retval, res # call package-private method
+          loop do
+            @lzma_stream.next_out  = @output_buffer_p
+            @lzma_stream.avail_out = XZ::CHUNK_SIZE
+            res = XZ::LibLZMA.lzma_code(@lzma_stream.to_ptr, action)
+            XZ.send :check_lzma_code_retval, res # call package-private method
 
-          data = @output_buffer_p[0, XZ::CHUNK_SIZE - @lzma_stream.avail_out]
-          yield(data)
+            data = @output_buffer_p[0, XZ::CHUNK_SIZE - @lzma_stream.avail_out]
+            yield(data)
 
-          break unless @lzma_stream.avail_out == 0
+            break unless @lzma_stream.avail_out.zero?
+          end
         end
+      ensure
+        str.force_encoding(previous_encoding)
       end
-    ensure
-      str.force_encoding(previous_encoding)
-    end
-  end
-
-  # Partial implementation of +rewind+ abstracting common operations.
-  # The subclasses implement the rest.
-  def rewind # :nodoc:
-    # Free the current lzma stream and rewind the underlying IO.
-    # It is required to call #rewind before allocating a new lzma
-    # stream, because if #rewind raises an exception (because the
-    # underlying IO is not rewindable), a memory leak would occur
-    # with regard to an allocated-but-never-freed lzma stream.
-    finish
-    @delegate_io.rewind
-
-    # Reset internal state
-    @pos = @lineno = 0
-    @finished = false
-    @lzma_stream = XZ::LibLZMA::LZMAStream.malloc
-    @input_buffer_p  = Fiddle::Pointer.malloc(XZ::CHUNK_SIZE)
-    @output_buffer_p = Fiddle::Pointer.malloc(XZ::CHUNK_SIZE)
-    XZ::LibLZMA::LZMA_STREAM_INIT(@lzma_stream)
-
-    0 # Mimic IO#rewind's return value
-  end
-
-  # You can mostly treat this as if it were an IO object.
-  # At least for subclasses. This class itself is abstract,
-  # you shouldn't be using it directly at all.
-  #
-  # Returns the receiver.
-  def to_io
-    self
-  end
-
-  # Overridden in StreamReader to be like IO#eof?.
-  # This abstract implementation only raises IOError.
-  def eof?
-    raise(IOError, "Stream not opened for reading")
-  end
-
-  # Alias for #eof?
-  def eof
-    eof?
-  end
-
-  # True if the delegate IO has been closed.
-  def closed?
-    @delegate_io.closed?
-  end
-
-  # True if liblzma's internal memory has been freed. For writer
-  # instances, receiving true from this method also means that all
-  # of liblzma's compressed data has been flushed to the underlying
-  # IO object.
-  def finished?
-    @finished
-  end
-
-  # Free internal libzlma memory. This needs to be called before
-  # you leave this object for the GC. If you used a block-form
-  # initializer, this done automatically for you.
-  #
-  # Subsequent calls to #read or #write will cause an IOError.
-  #
-  # Returns the underlying IO object. This allows you to retrieve
-  # the File instance that was automatically created when using
-  # the +open+ method's block form.
-  def finish
-    return if @finished
-
-    # Clean up the lzma_stream structure's internal memory.
-    # This would belong into a destructor if Ruby had that.
-    XZ::LibLZMA.lzma_end(@lzma_stream)
-    Fiddle.free @lzma_stream.to_ptr
-    Fiddle.free @input_buffer_p
-    Fiddle.free @output_buffer_p
-    @finished = true
-
-    @delegate_io
-  end
-
-
-  # If not done yet, call #finish. Then close the delegate IO.
-  # The latter action is going to cause the delegate IO to
-  # flush its buffer. After this method returns, it is guaranteed
-  # that all pending data has been flushed to the OS' kernel.
-  def close
-    finish unless @finished
-    @delegate_io.close unless @delegate_io.closed?
-    nil
-  end
-
-  # Always raises IOError, because XZ streams can never be duplex.
-  def close_read
-    raise(IOError, "Not a duplex I/O stream")
-  end
-
-  # Always raises IOError, because XZ streams can never be duplex.
-  def close_write
-    raise(IOError, "Not a duplex I/O stream")
-  end
-
-  # Overridden in StreamReader to be like IO#read.
-  # This abstract implementation only raises IOError.
-  def read(*args)
-    raise(IOError, "Stream not opened for reading")
-  end
-
-  # Overridden in StreamWriter to be like IO#write.
-  # This abstract implementation only raises IOError.
-  def write(*args)
-    raise(IOError, "Stream not opened for writing")
-  end
-
-  # Returns the position in the *decompressed* data (regardless of
-  # whether this is a reader or a writer instance).
-  def pos
-    @pos
-  end
-  alias tell pos
-
-  # Like IO#set_encoding.
-  def set_encoding(*args)
-    if args.count < 1 || args.count > 3
-      raise ArgumentError, "Wrong number of arguments: Expected 1-3, got #{args.count}"
     end
 
-    # Clean `args' to [external_encoding, internal_encoding],
-    # and @transcode_options.
-    return set_encoding($`, $', *args[1..-1]) if args[0].respond_to?(:to_str) && args[0].to_str =~ /:/
-    @transcode_options = args.delete_at(-1) if args[-1].kind_of?(Hash)
+    # Partial implementation of +rewind+ abstracting common operations.
+    # The subclasses implement the rest.
+    def rewind # :nodoc:
+      # Free the current lzma stream and rewind the underlying IO.
+      # It is required to call #rewind before allocating a new lzma
+      # stream, because if #rewind raises an exception (because the
+      # underlying IO is not rewindable), a memory leak would occur
+      # with regard to an allocated-but-never-freed lzma stream.
+      finish
+      @delegate_io.rewind
 
-    # `args' is always [external, internal] or [external] at this point
-    @external_encoding = args[0].kind_of?(Encoding) ? args[0] : Encoding.find(args[0])
-    if args[1]
-      @internal_encoding = args[1].kind_of?(Encoding) ? args[1] : Encoding.find(args[1])
-    else
-      @internal_encoding = Encoding.default_internal # Encoding.default_internal defaults to nil
+      # Reset internal state
+      @pos = @lineno = 0
+      @finished = false
+      @lzma_stream = XZ::LibLZMA::LZMAStream.malloc
+      @input_buffer_p  = Fiddle::Pointer.malloc(XZ::CHUNK_SIZE)
+      @output_buffer_p = Fiddle::Pointer.malloc(XZ::CHUNK_SIZE)
+      XZ::LibLZMA::LZMA_STREAM_INIT(@lzma_stream)
+
+      0 # Mimic IO#rewind's return value
     end
 
-    self
-  end
-
-  # Do not define #pos= and #seek, not even to throw NotImplementedError.
-  # Reason: The minitar gem thinks it can use this methods then and provokes
-  # the NotImplementedError exception.
-
-  # Like IO#<<.
-  def <<(obj)
-    write(obj.to_s)
-  end
-
-  # Like IO#advise. No-op, because not meaningful on compressed data.
-  def advise
-    nil
-  end
-
-  # Like IO#getbyte. Note this method isn't exactly performant,
-  # because it actually reads compressed data as a string and then
-  # needs to figure out the bytes from that again.
-  def getbyte
-    return nil if eof?
-    read(1).bytes.first
-  end
-
-  # Like IO#readbyte.
-  def readbyte
-    getbyte || raise(EOFError, "End of stream reached")
-  end
-
-  # Like IO#getc.
-  def getc
-    str = String.new
-
-    # Read byte-by-byte until a valid character in the external
-    # encoding was built.
-    loop do
-      str.force_encoding(Encoding::BINARY)
-      str << read(1)
-      str.force_encoding(@external_encoding)
-
-      break if str.valid_encoding? || eof?
+    # You can mostly treat this as if it were an IO object.
+    # At least for subclasses. This class itself is abstract,
+    # you shouldn't be using it directly at all.
+    #
+    # Returns the receiver.
+    def to_io
+      self
     end
 
-    # Transcode to internal encoding if one was requested
-    if @internal_encoding
-      str.encode(@internal_encoding)
-    else
-      str
-    end
-  end
-
-  # Like IO#readchar.
-  def readchar
-    getc || raise(EOFError, "End of stream reached")
-  end
-
-  # Like IO#gets.
-  def gets(separator = $/, limit = nil)
-    return nil if eof?
-    @lineno += 1
-
-    # Mirror IO#gets' weird call-seq
-    if separator.respond_to?(:to_int)
-      limit = separator.to_int
-      separator = $/
+    # Overridden in StreamReader to be like IO#eof?.
+    # This abstract implementation only raises IOError.
+    def eof?
+      raise(IOError, 'Stream not opened for reading')
     end
 
-    buf = String.new
-    buf.force_encoding(target_encoding)
-    until eof? || (limit && buf.length >= limit)
-      buf << getc
-      return buf if buf[-1] == separator
+    # Alias for #eof?
+    def eof
+      eof?
     end
 
-    buf
-  end
-
-  # Like IO#readline.
-  def readline(*args)
-    gets(*args) || raise(EOFError, "End of stream reached")
-  end
-
-  # Like IO#each.
-  def each(*args)
-    return enum_for __method__ unless block_given?
-
-    while line = gets(*args)
-      yield(line)
-    end
-  end
-  alias each_line each
-
-  # Like IO#each_byte.
-  def each_byte
-    return enum_for __method__ unless block_given?
-
-    while byte = getbyte
-      yield(byte)
-    end
-  end
-
-  # Like IO#each_char.
-  def each_char
-    return enum_for __method__ unless block_given?
-
-    while char = getc
-      yield(char)
-    end
-  end
-
-  # Like IO#each_codepoint.
-  def each_codepoint
-    return enum_for __method__ unless block_given?
-
-    each_char{|c| yield(c.ord)}
-  end
-
-  # Like IO#printf.
-  def printf(*args)
-    write(sprintf(*args))
-    nil
-  end
-
-  # Like IO#putc.
-  def putc(obj)
-    if obj.respond_to? :chr
-      write(obj.chr)
-    elsif obj.respond_to? :to_str
-      write(obj.to_str)
-    else
-      raise(TypeError, "Can only #putc strings and numbers")
-    end
-  end
-
-  def puts(*objs)
-    if objs.empty?
-      write("\n")
-      return nil
+    # True if the delegate IO has been closed.
+    def closed?
+      @delegate_io.closed?
     end
 
-    objs.each do |obj|
-      if obj.respond_to? :to_ary
-        puts(*obj.to_ary)
+    # True if liblzma's internal memory has been freed. For writer
+    # instances, receiving true from this method also means that all
+    # of liblzma's compressed data has been flushed to the underlying
+    # IO object.
+    def finished?
+      @finished
+    end
+
+    # Free internal libzlma memory. This needs to be called before
+    # you leave this object for the GC. If you used a block-form
+    # initializer, this done automatically for you.
+    #
+    # Subsequent calls to #read or #write will cause an IOError.
+    #
+    # Returns the underlying IO object. This allows you to retrieve
+    # the File instance that was automatically created when using
+    # the +open+ method's block form.
+    def finish
+      return if @finished
+
+      # Clean up the lzma_stream structure's internal memory.
+      # This would belong into a destructor if Ruby had that.
+      XZ::LibLZMA.lzma_end(@lzma_stream)
+      Fiddle.free @lzma_stream.to_ptr
+      Fiddle.free @input_buffer_p
+      Fiddle.free @output_buffer_p
+      @finished = true
+
+      @delegate_io
+    end
+
+    # If not done yet, call #finish. Then close the delegate IO.
+    # The latter action is going to cause the delegate IO to
+    # flush its buffer. After this method returns, it is guaranteed
+    # that all pending data has been flushed to the OS' kernel.
+    def close
+      finish unless @finished
+      @delegate_io.close unless @delegate_io.closed?
+      nil
+    end
+
+    # Always raises IOError, because XZ streams can never be duplex.
+    def close_read
+      raise(IOError, 'Not a duplex I/O stream')
+    end
+
+    # Always raises IOError, because XZ streams can never be duplex.
+    def close_write
+      raise(IOError, 'Not a duplex I/O stream')
+    end
+
+    # Overridden in StreamReader to be like IO#read.
+    # This abstract implementation only raises IOError.
+    def read(*_args)
+      raise(IOError, 'Stream not opened for reading')
+    end
+
+    # Overridden in StreamWriter to be like IO#write.
+    # This abstract implementation only raises IOError.
+    def write(*_args)
+      raise(IOError, 'Stream not opened for writing')
+    end
+
+    # Returns the position in the *decompressed* data (regardless of
+    # whether this is a reader or a writer instance).
+    attr_reader :pos
+    alias tell pos
+
+    # Like IO#set_encoding.
+    def set_encoding(*args)
+      raise ArgumentError, "Wrong number of arguments: Expected 1-3, got #{args.count}" if args.count < 1 || args.count > 3
+
+      # Clean `args' to [external_encoding, internal_encoding],
+      # and @transcode_options.
+      if args[0].respond_to?(:to_str) && (m = args[0].to_str.match(/\A([^:]*):(.*)\z/))
+        # "ext:internal" style, like IO#set_encoding
+        return set_encoding(m[1], m[2], *args[1..])
+      end
+
+      # Only a trailing Hash counts as transcode options; a Hash anywhere
+      # else would end up splatted into String#encode and raise TypeError.
+      @transcode_options = args.pop if args[-1].is_a?(Hash)
+
+      # `args' is always [external, internal] or [external] at this point
+      @external_encoding = args[0].is_a?(Encoding) ? args[0] : Encoding.find(args[0])
+      @internal_encoding = if args[1]
+                             args[1].is_a?(Encoding) ? args[1] : Encoding.find(args[1])
+                           else
+                             Encoding.default_internal # Encoding.default_internal defaults to nil
+                           end
+
+      self
+    end
+
+    # Do not define #pos= and #seek, not even to throw NotImplementedError.
+    # Reason: The minitar gem thinks it can use this methods then and provokes
+    # the NotImplementedError exception.
+
+    # Like IO#<<.
+    def <<(obj)
+      write(obj.to_s)
+    end
+
+    # Like IO#advise. No-op, because not meaningful on compressed data.
+    def advise
+      nil
+    end
+
+    # Like IO#getbyte. Note this method isn't exactly performant,
+    # because it actually reads compressed data as a string and then
+    # needs to figure out the bytes from that again.
+    def getbyte
+      return nil if eof?
+
+      read(1).bytes.first
+    end
+
+    # Like IO#readbyte.
+    def readbyte
+      getbyte || raise(EOFError, 'End of stream reached')
+    end
+
+    # Like IO#getc.
+    def getc
+      str = String.new
+
+      # Read byte-by-byte until a valid character in the external
+      # encoding was built.
+      loop do
+        str.force_encoding(Encoding::BINARY)
+        str << read(1)
+        str.force_encoding(@external_encoding)
+
+        break if str.valid_encoding? || eof?
+      end
+
+      # Transcode to internal encoding if one was requested
+      if @internal_encoding
+        str.encode(@internal_encoding)
       else
-        # Don't squeeze multiple subsequent trailing newlines in `obj'
-        obj = obj.to_s
-        if obj.end_with?("\n".encode(obj.encoding))
-          write(obj)
+        str
+      end
+    end
+
+    # Like IO#readchar.
+    def readchar
+      getc || raise(EOFError, 'End of stream reached')
+    end
+
+    # Like IO#gets.
+    def gets(separator = $INPUT_RECORD_SEPARATOR, limit = nil)
+      return nil if eof?
+
+      @lineno += 1
+
+      # Mirror IO#gets' weird call-seq
+      if separator.respond_to?(:to_int)
+        limit = separator.to_int
+        separator = $INPUT_RECORD_SEPARATOR
+      end
+
+      buf = String.new
+      buf.force_encoding(target_encoding)
+      until eof? || (limit && buf.length >= limit)
+        buf << getc
+        return buf if buf[-1] == separator
+      end
+
+      buf
+    end
+
+    # Like IO#readline.
+    def readline(*args)
+      gets(*args) || raise(EOFError, 'End of stream reached')
+    end
+
+    # Like IO#each.
+    def each(*args)
+      return enum_for __method__ unless block_given?
+
+      while (line = gets(*args))
+        yield(line)
+      end
+    end
+    alias each_line each
+
+    # Like IO#each_byte.
+    def each_byte
+      return enum_for __method__ unless block_given?
+
+      while (byte = getbyte)
+        yield(byte)
+      end
+    end
+
+    # Like IO#each_char.
+    def each_char
+      return enum_for __method__ unless block_given?
+
+      while (char = getc)
+        yield(char)
+      end
+    end
+
+    # Like IO#each_codepoint.
+    def each_codepoint
+      return enum_for __method__ unless block_given?
+
+      each_char { |c| yield(c.ord) }
+    end
+
+    # Like IO#printf.
+    def printf(*args)
+      write(sprintf(*args))
+      nil
+    end
+
+    # Like IO#putc.
+    def putc(obj)
+      if obj.respond_to? :chr
+        write(obj.chr)
+      elsif obj.respond_to? :to_str
+        write(obj.to_str)
+      else
+        raise(TypeError, 'Can only #putc strings and numbers')
+      end
+    end
+
+    def puts(*objs)
+      if objs.empty?
+        write("\n")
+        return nil
+      end
+
+      objs.each do |obj|
+        if obj.respond_to? :to_ary
+          puts(*obj.to_ary)
         else
-          write(obj + "\n".encode(obj.encoding))
+          # Don't squeeze multiple subsequent trailing newlines in `obj'
+          obj = obj.to_s
+          if obj.end_with?("\n".encode(obj.encoding))
+            write(obj)
+          else
+            write(obj + "\n".encode(obj.encoding))
+          end
         end
       end
+      nil
     end
-    nil
-  end
 
-  # Like IO#print.
-  def print(*objs)
-    if objs.empty?
-      write($_)
-    else
-      objs.each do |obj|
-        write(obj.to_s)
-        write($,) if $,
+    # Like IO#print.
+    def print(*objs)
+      if objs.empty?
+        write($LAST_READ_LINE)
+      else
+        objs.each do |obj|
+          write(obj.to_s)
+          write($OUTPUT_FIELD_SEPARATOR) if $OUTPUT_FIELD_SEPARATOR
+        end
       end
+
+      write($OUTPUT_RECORD_SEPARATOR) if $OUTPUT_RECORD_SEPARATOR
+      nil
     end
 
-    write($\) if $\
-    nil
-  end
+    # It is not possible to reopen an lzma stream, hence this
+    # method always raises NotImplementedError.
+    def reopen(*args)
+      raise(NotImplementedError, "Can't reopen an lzma stream")
+    end
 
-  # It is not possible to reopen an lzma stream, hence this
-  # method always raises NotImplementedError.
-  def reopen(*args)
-    raise(NotImplementedError, "Can't reopen an lzma stream")
-  end
+    private
 
-  private
-
-  def target_encoding
-    if @internal_encoding
-      @internal_encoding
-    else
-      @external_encoding
+    def target_encoding
+      @internal_encoding || @external_encoding
     end
   end
-
 end

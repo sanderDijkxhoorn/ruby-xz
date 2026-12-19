@@ -1,4 +1,5 @@
-# -*- coding: utf-8 -*-
+# frozen_string_literal: true
+
 #--
 # Basic liblzma-bindings for Ruby.
 #
@@ -25,27 +26,28 @@
 # THE SOFTWARE.
 #++
 
-require_relative "common"
+require_relative 'common'
 
 class TestXZ < Minitest::Test
-
-  TEST_XZ = "\3757zXZ\000\000\004\346\326\264F\002\000!\001\026\000\000\000t/" +
-  "\345\243\340\000\023\000\020]\000\030\fB\222jg\274\016\32132a\326|\000\000" +
-  "\000\017:\376\373\"1\270\266\000\001,\024\370\nm\003\037\266\363}\001\000" +
-  "\000\000\000\004YZ"
+  TEST_XZ = "\3757zXZ\000\000\004\346\326\264F\002\000!\001\026\000\000\000t/" \
+            "\345\243\340\000\023\000\020]\000\030\fB\222jg\274\016\32132a\326|\000\000" \
+            "\000\017:\376\373\"1\270\266\000\001,\024\370\nm\003\037\266\363}\001\000" \
+            "\000\000\000\004YZ"
 
   def test_decompress
-    assert_equal(XZ.decompress(TEST_XZ), '01234567890123456789')
+    assert_equal('01234567890123456789', XZ.decompress(TEST_XZ))
     assert_equal(Encoding.default_external, XZ.decompress(TEST_XZ).encoding)
 
-    str = XZ.decompress(TEST_XZ, external_encoding: "ISO-8859-1")
+    str = XZ.decompress(TEST_XZ, external_encoding: 'ISO-8859-1')
+
     assert_equal Encoding::ISO_8859_1, str.encoding
 
-    str = XZ.decompress(TEST_XZ, external_encoding: "ISO-8859-1", internal_encoding: "UTF-16LE")
+    str = XZ.decompress(TEST_XZ, external_encoding: 'ISO-8859-1', internal_encoding: 'UTF-16LE')
+
     assert_equal Encoding::UTF_16LE, str.encoding
 
     # Must specify an external encoding if transcoding is requested
-    assert_raises(ArgumentError){XZ.decompress(TEST_XZ, internal_encoding: "UTF-8")}
+    assert_raises(ArgumentError) { XZ.decompress(TEST_XZ, internal_encoding: 'UTF-8') }
   end
 
   def test_corrupt_archive
@@ -57,32 +59,36 @@ class TestXZ < Minitest::Test
   def test_compress
     str = '01234567890123456789'
     tmp = XZ.compress(str)
+
     assert_equal(tmp[0, 5].bytes.to_a, "\3757zXZ".bytes.to_a)
 
     # Ensure it interacts with upstream xz properly
-    IO.popen("xzcat", "w+") do |io|
+    IO.popen('xzcat', 'w+') do |io|
       io.write(tmp)
       io.close_write
+
       assert_equal(io.read, str)
     end
   end
 
   def test_compression_levels
-    str = "Once upon a time, there was..."
+    str = 'Once upon a time, there was...'
 
     0.upto(9) do |i|
       [true, false].each do |extreme|
         compressed = XZ.compress(str, level: i, extreme: extreme)
+
         assert_equal(XZ.decompress(compressed), str)
       end
     end
 
     # Maximum compression level is 9.
-    assert_raises(ArgumentError){XZ.compress("foo", level: 15)}
+    assert_raises(ArgumentError) { XZ.compress('foo', level: 15) }
   end
 
   def test_roundtrip
-    str = "Once upon a time, there was..."
+    str = 'Once upon a time, there was...'
+
     assert_equal(XZ.decompress(XZ.compress(str)), str)
   end
 
@@ -97,6 +103,7 @@ class TestXZ < Minitest::Test
         XZ.compress_file(infile.path, outfile.path)
 
         outfile.open
+
         assert_equal(outfile.read[0, 5].bytes.to_a, "\3757zXZ".bytes.to_a)
       end
     end
@@ -113,10 +120,9 @@ class TestXZ < Minitest::Test
         XZ.decompress_file(infile.path, outfile.path)
 
         outfile.open
-        assert_equal(outfile.read, '01234567890123456789')
+
+        assert_equal('01234567890123456789', outfile.read)
       end
     end
   end
-
 end
-

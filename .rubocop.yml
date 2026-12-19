@@ -1,0 +1,96 @@
+inherit_mode:
+  merge:
+    - Exclude
+
+AllCops:
+  TargetRubyVersion: 3.0
+  NewCops: enable
+  SuggestExtensions: false
+  Exclude:
+    - 'Gemfile'
+    - 'vendor/**/*'
+    - 'tmp/**/*'
+
+plugins:
+  - rubocop-minitest
+  - rubocop-performance
+  - rubocop-rake
+
+Style/StringLiterals:
+  EnforcedStyle: single_quotes
+
+Style/Documentation:
+  Enabled: false
+
+Style/FrozenStringLiteralComment:
+  Enabled: true
+
+Metrics/ClassLength:
+  Max: 600
+
+Metrics/ModuleLength:
+  Max: 600
+
+Metrics/CyclomaticComplexity:
+  Max: 15
+
+Metrics/BlockLength:
+  Exclude:
+    - 'test/**/*'
+    - 'Rakefile'
+    - '*.gemspec'
+
+Minitest/AssertPredicate:
+  Enabled: false
+
+# Legacy test suite: splitting every assertion-heavy test is out of scope
+# for a hardening pass; revisit when tests are rewritten.
+Minitest/MultipleAssertions:
+  Enabled: false
+
+# The gemspec is the source of truth for consumers who install the gem
+# standalone; dev deps live in both places on purpose.
+Gemspec/DevelopmentDependencies:
+  Enabled: false
+
+# FFI bindings keep their historical method/parameter names.
+Naming/PredicateMethod:
+  Enabled: false
+
+Naming/MethodName:
+  Enabled: false
+
+Lint/ToEnumArguments:
+  Enabled: false
+
+# The Fiddle FFI calls are deliberately in this style.
+Style/FileOpen:
+  Enabled: false
+
+# String.new (not +'' / "") everywhere: frozen string literals are
+# coming to Ruby and "" literals would raise FrozenError.
+Performance/UnfreezeString:
+  Enabled: false
+
+# Explicit == 0 reads clearer than .zero? on a possibly-nil length.
+Style/NumericPredicate:
+  Enabled: false
+
+# Keep the historic string-concatenation style in docs/tests.
+Style/StringConcatenation:
+  Enabled: false
+
+Style/LineEndConcatenation:
+  Enabled: false
+
+Metrics/MethodLength:
+  Max: 40
+
+Metrics/AbcSize:
+  Max: 45
+
+Metrics/PerceivedComplexity:
+  Max: 18
+
+Layout/LineLength:
+  Max: 140

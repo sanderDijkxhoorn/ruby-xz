@@ -1,11 +1,29 @@
+# frozen_string_literal: true
+
 require 'bundler/setup'
-require "rake/testtask"
+require 'rake/testtask'
 require 'bundler/gem_tasks'
 
-# Testing
-Rake::TestTask.new do |t|
-  t.test_files = FileList["test/test_*.rb"]
-  t.warning = true
+# Linting
+begin
+  require 'rubocop/rake_task'
+
+  RuboCop::RakeTask.new(:rubocop) do |task|
+    task.options = ['--format', 'simple']
+  end
+rescue LoadError
+  desc 'rubocop (not installed)'
+  task :rubocop do
+    warn 'rubocop is not installed; run `bundle install`'
+  end
 end
 
-task default: [:test]
+# Testing
+Rake::TestTask.new(:test) do |t|
+  t.libs << 'lib' << 'test'
+  t.test_files = FileList['test/test_*.rb']
+  t.warning = false
+  t.verbose = true
+end
+
+task default: %i[rubocop test]

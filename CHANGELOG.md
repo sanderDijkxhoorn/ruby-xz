@@ -22,16 +22,27 @@
 - Ruby 4.0 compatibility: `fiddle` declared as an explicit dependency
   (no longer a default gem); frozen-string-literal warnings fixed
   (`String.new` instead of mutable `""` literals).
+- Fixed `changelog_uri` in `ruby-xz.gemspec` (pointed to `HISTORY.md`
+  instead of `CHANGELOG.md`) and updated `decompress_stream` docs for
+  `DEFAULT_MEMORY_LIMIT`.
 
 ### Changed
-- RuboCop (with rubocop-minitest, -performance, -rake) added; codebase
-  auto-corrected and lint-clean.
-- Gemfile keeps dev tools; gemspec carries runtime + dev dependencies
-  for standalone `gem install` consumers.
-- `required_ruby_version` lowered to `>= 3.0` (the code runs on 3.x and 4.x).
+- `required_ruby_version` set to `>= 4.0`.
+- Refactored streaming internals into `XZ::Coder`, `XZ::StreamIO`,
+  `XZ::StreamOutput`, and `XZ::FiddleHelper`.
+- RuboCop (with `rubocop-minitest`, `rubocop-performance`, `rubocop-rake`)
+  added; codebase auto-corrected and lint-clean.
+- Gemspec declares runtime dependencies (`fiddle`); `Gemfile` manages
+  development dependencies.
 - Added `test/test_hardening.rb` (bomb cap, leak regression, arg
-  validation, file roundtrip) and `examples/basic_usage.rb`.
-- Restored LICENSE/AUTHORS (required by the MIT license text).
+  validation, file roundtrip, default memory limit, gemspec checks) and
+  `examples/basic_usage.rb`.
+- Streamlined `README.md` and restored `LICENSE`/`AUTHORS` (required by
+  the MIT license text).
+
+### Removed
+- Removed unused `XZ.deprecate` and `XZ.disable_deprecation_notices=`.
+- Removed deprecated/legacy files from upstream baseline.
 
 ## 1.0.3 and earlier
 

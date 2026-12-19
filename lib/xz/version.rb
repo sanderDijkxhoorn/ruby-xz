@@ -28,5 +28,5 @@
 
 module XZ
   # The version of this library.
-  VERSION = '1.0.4.pre'
+  VERSION = '1.0.5'
 end

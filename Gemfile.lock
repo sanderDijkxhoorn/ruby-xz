@@ -1,27 +1,16 @@
 PATH
   remote: .
   specs:
-    ruby-xz (1.0.4.pre)
+    ruby-xz (1.0.5)
       fiddle (~> 1.1)
 
 GEM
   remote: https://rubygems.org/
   specs:
-    date (3.7.1)
-    erb (6.1.0)
     fiddle (1.1.9)
     minitar (0.12.1)
     minitest (5.27.0)
-    psych (5.5.5)
-      date
-      stringio
     rake (13.4.2)
-    rdoc (6.17.0)
-      erb
-      psych (>= 4.0.0)
-      tsort
-    stringio (3.2.3)
-    tsort (0.2.0)
 
 PLATFORMS
   arm64-darwin-25
@@ -31,22 +20,15 @@ DEPENDENCIES
   minitar (~> 0.6)
   minitest (~> 5.14)
   rake (~> 13.0)
-  rdoc (~> 6.0)
   ruby-xz!
 
 CHECKSUMS
   bundler (4.1.2) sha256=00d5414102213caaae7b4ab058d4b921a27351ac3b87acdb261817f6dccbb667
-  date (3.7.1) sha256=43ee12d968755d823e88b146f226e4d82895988d213aeb3bba7b2583b5e9ded7
-  erb (6.1.0) sha256=23b3069b7da84f36519eb4a18f40bb8e79b98efa9afacdaaf19e39eff350037b
   fiddle (1.1.9) sha256=1caf25cf1d98005b30de44dc6a5f9db7b3bc599e880a30596b9ecdc1376904e2
   minitar (0.12.1) sha256=3a1dbbae8c4c8e67ab8e3951ba36cb93b844c225b29f83e3b90f48226f3d6038
   minitest (5.27.0) sha256=2d3b17f8a36fe7801c1adcffdbc38233b938eb0b4966e97a6739055a45fa77d5
-  psych (5.5.5) sha256=d5ede8f0b49d8793e0402ddff343dbe891304a98073ddecad03c4117920ae885
   rake (13.4.2) sha256=cb825b2bd5f1f8e91ca37bddb4b9aaf345551b4731da62949be002fa89283701
-  rdoc (6.17.0) sha256=0f50d4e568fc98195f9bb155a9e8dff6c7feabfb515fb22ef6df1d12ad5a02b7
-  ruby-xz (1.0.4.pre)
-  stringio (3.2.3) sha256=a1efa290dd9230be713d21ea2108c34683e18b9a3e1a35c0dda62d9cda760be3
-  tsort (0.2.0) sha256=9650a793f6859a43b6641671278f79cfead60ac714148aabe4e3f0060480089f
+  ruby-xz (1.0.5)
 
 BUNDLED WITH
   4.1.2

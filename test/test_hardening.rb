@@ -148,4 +148,16 @@ class TestXZHardeningRegressions < Minitest::Test
 
     assert_equal '', XZ.decompress_stream(empty_io)
   end
+
+  def test_roundtrip_payload_edge_cases
+    assert_equal '', XZ.decompress(XZ.compress('', level: 1))
+
+    utf8 = "héllo 🌍 日本語\n" * 200
+
+    assert_equal utf8, XZ.decompress(XZ.compress(utf8, level: 1))
+
+    binary = (0..255).map(&:chr).join.b * 50
+
+    assert_equal binary, XZ.decompress(XZ.compress(binary, level: 1), external_encoding: Encoding::BINARY)
+  end
 end

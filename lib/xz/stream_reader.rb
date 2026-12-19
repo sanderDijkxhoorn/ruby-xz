@@ -126,8 +126,7 @@ module XZ
       return nil if eof?
 
       outbuf.force_encoding(Encoding::BINARY)
-      decompress_next_chunk
-      return read_partial(length, outbuf) unless @readbuf.bytesize >= length || @delegate_io.eof?
+      decompress_next_chunk until @readbuf.bytesize >= length || @delegate_io.eof?
 
       result = @readbuf.slice!(0, length)
       @pos += result.bytesize

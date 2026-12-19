@@ -30,6 +30,7 @@ require 'fiddle'
 require 'fiddle/import'
 require 'stringio'
 require 'forwardable'
+require 'tempfile'
 
 # The namespace and main module of this library. Each method of this
 # module may raise exceptions of class XZ::LZMAError, which is not
@@ -164,13 +165,17 @@ module XZ
     # unfortunate place. To avoid this, do not request internal encoding
     # conversion when using the block form, but instead transcode
     # the data manually after you have decompressed the entire data.
+    # rubocop:disable Metrics/ParameterLists
     def decompress_stream(io, memory_limit: DEFAULT_MEMORY_LIMIT, flags: [:tell_unsupported_check],
-                          external_encoding: nil, internal_encoding: nil, &)
+                          external_encoding: nil, internal_encoding: nil, max_output: nil, &)
+      # rubocop:enable Metrics/ParameterLists
       Coder.validate_decode_args!(memory_limit, external_encoding, internal_encoding)
+      raise(ArgumentError, 'Invalid max_output!') if max_output && !max_output.positive?
+
       ext = external_encoding || Encoding.default_external
       int = internal_encoding || Encoding.default_internal
       stream = Coder.init_decoder(memory_limit, Coder.resolve_flags(flags))
-      run_decode(io, stream, ext, int, &)
+      run_decode(io, stream, ext, int, max_output: max_output, &)
     ensure
       Coder.free_stream(stream) if stream
     end
@@ -377,7 +382,7 @@ module XZ
     # loaded into memory completely at once.
     def decompress_file(in_file, out_file, **args)
       File.open(in_file, 'rb') do |i_file|
-        File.open(out_file, 'wb') do |o_file|
+        write_file_atomically(out_file) do |o_file|
           decompress_stream(i_file, internal_encoding: nil, external_encoding: Encoding::BINARY, **args) do |chunk|
             o_file.write(chunk)
           end
@@ -387,15 +392,38 @@ module XZ
 
     private
 
-    def run_decode(io, stream, ext, int)
-      if block_given?
-        Coder.lzma_code(io, stream) { |chunk| yield(Coder.apply_encoding(chunk.dup, ext, int)) }
-        stream.total_out
-      else
-        res = String.new(encoding: Encoding::BINARY)
-        Coder.lzma_code(io, stream) { |chunk| res << chunk }
-        Coder.apply_encoding(res, ext, int)
+    def write_file_atomically(out_file)
+      Tempfile.create(['.ruby-xz-', '.tmp'], File.dirname(out_file), binmode: true) do |o_file|
+        bytes = yield(o_file)
+        o_file.flush
+        File.rename(o_file.path, out_file)
+        bytes
       end
+    end
+
+    def run_decode(io, stream, ext, int, max_output: nil, &)
+      return decode_to_block(io, stream, ext, int, max_output, &) if block_given?
+
+      res = String.new(encoding: Encoding::BINARY)
+      Coder.lzma_code(io, stream) do |chunk|
+        check_max_output!(stream, max_output)
+        res << chunk
+      end
+      Coder.apply_encoding(res, ext, int)
+    end
+
+    def decode_to_block(io, stream, ext, int, max_output)
+      Coder.lzma_code(io, stream) do |chunk|
+        check_max_output!(stream, max_output)
+        yield(Coder.apply_encoding(chunk.dup, ext, int))
+      end
+      stream.total_out
+    end
+
+    def check_max_output!(stream, max_output)
+      return unless max_output && stream.total_out > max_output
+
+      raise(LZMAError, "Output size exceeded max_output (#{max_output} bytes)")
     end
 
     def check_lzma_code_retval(code)

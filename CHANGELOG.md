@@ -13,6 +13,9 @@
   decompression and ~1 MB per abandoned stream.
 - **File-descriptor leaks fixed:** `StreamReader.open`/`StreamWriter.open`
   now close the underlying file (and clean up) when construction raises.
+- **Optional `max_output:` guard added:** `decompress_stream`/`decompress`
+  now accept `max_output:` (bytes) and raise `XZ::LZMAError` if
+  decompressed output exceeds the limit.
 
 ### Fixed
 - `TypeError: no implicit conversion of Hash into String` in
@@ -25,6 +28,15 @@
 - Fixed `changelog_uri` in `ruby-xz.gemspec` (pointed to `HISTORY.md`
   instead of `CHANGELOG.md`) and updated `decompress_stream` docs for
   `DEFAULT_MEMORY_LIMIT`.
+- `decompress_file` now writes to a sibling temp file and atomically
+  renames it into place, preventing truncation/data loss of `out_file` on
+  decompression failure.
+- Converted `StreamReader#read_partial` from unbounded recursion to a
+  loop.
+- Guarded `Coder.lzma_code` against non-standard IOs returning `""`
+  instead of `nil` at EOF.
+- Replaced shell-interpolated `tar` calls in `test/test_tarball.rb` with
+  array-form `system`.
 
 ### Changed
 - `required_ruby_version` set to `>= 4.0`.
@@ -39,6 +51,8 @@
   `examples/basic_usage.rb`.
 - Streamlined `README.md` and restored `LICENSE`/`AUTHORS` (required by
   the MIT license text).
+- Added GitHub Actions CI workflow (`.github/workflows/ci.yml`) running
+  RuboCop and the test suite on Ruby 4.0.
 
 ### Removed
 - Removed unused `XZ.deprecate` and `XZ.disable_deprecation_notices=`.

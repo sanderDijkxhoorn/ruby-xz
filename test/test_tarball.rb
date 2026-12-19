@@ -11,13 +11,13 @@ class TarballTest < Minitest::Test
       XZ::StreamWriter.open(filename) do |txz|
         Dir.chdir(TEST_DIR) { Minitar.pack('test-data/lorem_ipsum.txt', txz) }
       end
-      assert_extracted_matches(content) { system("tar -xJf '#{filename}'") }
+      assert_extracted_matches(content) { system('tar', '-xJf', filename) }
     end
   end
 
   def test_unpack_tarball
     with_tarball_path do |filename, content|
-      Dir.chdir(TEST_DIR) { system("tar -cJf '#{filename}' test-data/lorem_ipsum.txt") }
+      Dir.chdir(TEST_DIR) { system('tar', '-cJf', filename, 'test-data/lorem_ipsum.txt') }
       assert_extracted_matches(content) do
         XZ::StreamReader.open(filename) { |txz| Minitar.unpack(txz, '.') }
       end

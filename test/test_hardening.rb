@@ -117,3 +117,35 @@ class TestXZHardening < Minitest::Test
     FileUtils.rm_f([arc, out])
   end
 end
+
+class TestXZHardeningRegressions < Minitest::Test
+  def test_decompress_file_preserves_existing_output_on_failure
+    Dir.mktmpdir do |dir|
+      bad_arc = File.join(dir, 'bad.xz')
+      out = File.join(dir, 'existing.txt')
+      File.binwrite(bad_arc, 'not valid xz data')
+      File.binwrite(out, 'important existing content')
+
+      assert_raises(XZ::LZMAError) { XZ.decompress_file(bad_arc, out) }
+      assert_equal 'important existing content', File.binread(out)
+    end
+  end
+
+  def test_decompress_max_output_guard
+    data = 'a' * (64 * 1024)
+    comp = XZ.compress(data)
+
+    assert_raises(XZ::LZMAError) { XZ.decompress(comp, max_output: 1024) }
+    assert_equal data, XZ.decompress(comp, max_output: data.bytesize)
+  end
+
+  def test_lzma_code_stops_on_empty_string_read
+    empty_io = Struct.new(:eof?) do
+      def read(_size)
+        ''
+      end
+    end.new(true)
+
+    assert_equal '', XZ.decompress_stream(empty_io)
+  end
+end

@@ -64,7 +64,7 @@ module XZ
     def lzma_code(io, stream, &)
       in_buf = Fiddle::Pointer.malloc(CHUNK_SIZE)
       out_buf = Fiddle::Pointer.malloc(CHUNK_SIZE)
-      while (str = io.read(CHUNK_SIZE))
+      while (str = io.read(CHUNK_SIZE)) && !str.empty?
         feed_chunk(in_buf, stream, str)
         drain_output(io, stream, out_buf, &)
       end

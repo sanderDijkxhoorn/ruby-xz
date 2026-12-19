@@ -1,58 +1,6 @@
 # ruby-xz
 
-**ruby-xz** is a basic binding to the famous [liblzma] library,
-best known for the extreme compression-ratio it's native *XZ* format achieves.
-ruby-xz gives you the possibility of creating and extracting XZ archives on any
-platform where liblzma is installed.
-No compilation is needed, because ruby-xz is written on top of Ruby's [fiddle]
-library (part of the standard library).
-ruby-xz does not have any dependencies other than Ruby itself.
-
-rubv-xz supports compression and decompression via methods that operate on
-strings and files, and it also supports compression and decompression on IO
-streams.
-the XZ::StreamReader and XZ::StreamWriter offer advanced interfaces that allow
-you to treat XZ-compressed data as IO streams, both for reading and for writing.
-<!-- TODO: link to relevant parts of the source code and/or documentation  -->
-
-**Note**: Version 1.0.0 breaks the API quite heavily.
-Refer to HISTORY.rdoc for details.
-
-## Installation
-
-Install with `gem` from your Ruby installation:
-
-```sh
-gem install ruby-xz
-```
-
-Alternatively, add it to your Gemfile via:
-
-```sh
-bundle add ruby-xz
-```
-
-If you want to be on the bleeding edge, you can clone the repository and build
-the most recent code yourself:
-
-```sh
-git clone https://github.com/win93/ruby-xz.git
-cd ruby-xz
-rake gem
-gem install pkg/ruby-xz-*.gem
-```
-
-## Usage
-
-You should be able to find everything you need to use ruby-xz in the
-documentation.
-It's small but powerful: You can create and extract whole archive files,
-compress or decompress whole files, strings, or streams of data.
-
-You can read the documentation on your local gemserver, or browse it [online][rubydoc].
- <!-- TODO how do I read the docs on my local gemserver? -->
-
-### Examples
+## Examples
 
 ``` ruby
 require 'xz'

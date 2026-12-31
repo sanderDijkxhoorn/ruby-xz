@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Fixed `XZ::StreamReader#eof` alias (previously inherited `XZ::Stream#eof`
+  and raised `IOError` instead of calling `StreamReader#eof?`).
+
+### Changed
+- Added full API, delegation, decoder-flag, multibyte-encoding, and
+  edge-case test suites (`test/test_stream_delegation.rb`,
+  `test/test_stream_features.rb`, `test/test_flags_and_edge_cases.rb`).
+- Expanded `benchmark/run.rb` and updated `benchmark/baseline.json` to
+  cover all callable module, `StreamReader`, and `StreamWriter` methods.
+
 ## 1.0.6 (2026-12-31)
 
 ### Fixed

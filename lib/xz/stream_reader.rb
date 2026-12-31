@@ -69,6 +69,7 @@ module XZ
       decompress_next_chunk until buffered_bytes.positive? || @stream_ended
       buffered_bytes.zero?
     end
+    alias eof eof?
 
     # Human-readable description.
     def inspect

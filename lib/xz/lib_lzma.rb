@@ -1,31 +1,5 @@
 # frozen_string_literal: true
 
-#--
-# Basic liblzma-bindings for Ruby.
-#
-# Copyright © 2011-2018 Marvin Gülker et al.
-#
-# See AUTHORS for the full list of contributors.
-#
-# Permission is hereby granted, free of charge, to any person obtaining a
-# copy of this software and associated documentation files (the ‘Software’),
-# to deal in the Software without restriction, including without limitation
-# the rights to use, copy, modify, merge, publish, distribute, sublicense,
-# and/or sell copies of the Software, and to permit persons to whom the Software
-# is furnished to do so, subject to the following conditions:
-#
-# The above copyright notice and this permission notice shall be included in all
-# copies or substantial portions of the Software.
-#
-# THE SOFTWARE IS PROVIDED ‘AS IS’, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-# THE SOFTWARE.
-#++
-
 module XZ
   # This module wraps functions and enums provided by liblzma.
   # It contains the direct mapping to the underlying C functions;
@@ -120,13 +94,7 @@ module XZ
       'lzma_reserved_enum reserved_enum2'
     ]
 
-    STREAM_DEFAULTS = {
-      next_in: nil, avail_in: 0, total_in: 0, next_out: nil, avail_out: 0, total_out: 0,
-      allocator: nil, internal: nil, reserved_ptr1: nil, reserved_ptr2: nil,
-      reserved_ptr3: nil, reserved_ptr4: nil, reserved_int1: 0, reserved_int2: 0,
-      reserved_int3: 0, reserved_int4: 0, reserved_enum1: LZMA_RESERVED_ENUM,
-      reserved_enum2: LZMA_RESERVED_ENUM
-    }.freeze
+    ZERO_STREAM_BYTES = ("\0" * LZMAStream.size).b.freeze
 
     # This method does basicly the same thing as the
     # LZMA_STREAM_INIT macro of liblzma. Pass it an instance of
@@ -138,7 +106,7 @@ module XZ
     #   # ...do something with the stream...
     #   Fiddle.free(stream.to_ptr)
     def self.LZMA_STREAM_INIT(stream) # rubocop:disable Naming/MethodName
-      STREAM_DEFAULTS.each { |field, value| stream.public_send(:"#{field}=", value) }
+      stream.to_ptr[0, ZERO_STREAM_BYTES.bytesize] = ZERO_STREAM_BYTES
       stream
     end
 
@@ -150,12 +118,20 @@ module XZ
 
   # The class of the error that this library raises.
   class LZMAError < StandardError
+    OK_CODES = [
+      LibLZMA::LZMA_OK,
+      LibLZMA::LZMA_STREAM_END,
+      LibLZMA::LZMA_NO_CHECK,
+      LibLZMA::LZMA_UNSUPPORTED_CHECK,
+      LibLZMA::LZMA_GET_CHECK
+    ].freeze
+
     MESSAGES = {
       LibLZMA::LZMA_MEM_ERROR => "Couldn't allocate memory!",
       LibLZMA::LZMA_MEMLIMIT_ERROR => 'Decoder ran out of (allowed) memory!',
       LibLZMA::LZMA_FORMAT_ERROR => 'Unrecognized file format!',
       LibLZMA::LZMA_OPTIONS_ERROR => 'Invalid options passed!',
-      LibLZMA::LZMA_DATA_ERROR => 'Archive is currupt.',
+      LibLZMA::LZMA_DATA_ERROR => 'Archive is corrupt.',
       LibLZMA::LZMA_BUF_ERROR => 'Buffer unusable!',
       LibLZMA::LZMA_PROG_ERROR => 'Program error--if you are sure your code is correct, ' \
                                   'you may have found a bug in liblzma.'
@@ -163,8 +139,9 @@ module XZ
 
     # Raises an appropriate exception if +val+ isn't a liblzma success code.
     def self.raise_if_necessary(val)
-      message = MESSAGES[val]
-      raise(self, message) if message
+      return if OK_CODES.include?(val)
+
+      raise(self, MESSAGES.fetch(val, "Unknown liblzma error (code #{val})"))
     end
   end
 end

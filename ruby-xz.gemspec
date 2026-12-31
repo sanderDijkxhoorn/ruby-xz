@@ -23,7 +23,7 @@ Gem::Specification.new do |spec|
   spec.metadata['changelog_uri']         = "#{spec.homepage}/blob/main/CHANGELOG.md"
   spec.metadata['rubygems_mfa_required'] = 'true'
 
-  spec.files = Dir['lib/**/*.rb'] + %w[README.md LICENSE AUTHORS CHANGELOG.md]
+  spec.files = Dir['lib/**/*.rb'] + %w[README.md LICENSE CHANGELOG.md]
 
   spec.required_ruby_version = '>= 4.0'
 

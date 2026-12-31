@@ -5,11 +5,19 @@ require_relative 'common'
 class StreamWriterTest < Minitest::Test
   TEST_DATA_DIR   = TEST_DIR.join('test-data')
   PLAIN_TEXT_FILE = TEST_DATA_DIR.join('lorem_ipsum.txt')
-  LIVE_TEST_FILE  = TEST_DATA_DIR.join('lorem2.txt.xz')
+
+  def setup
+    @tmpdir = Dir.mktmpdir('ruby-xz-writer')
+    @live_test_file = File.join(@tmpdir, 'lorem2.txt.xz')
+  end
+
+  def teardown
+    FileUtils.rm_rf(@tmpdir)
+  end
 
   def test_stream_writer_new_writes_and_compresses
     text = File.read(PLAIN_TEXT_FILE)
-    File.open(LIVE_TEST_FILE, 'wb') do |file|
+    File.open(@live_test_file, 'wb') do |file|
       writer = XZ::StreamWriter.new(file)
 
       assert_equal(10, writer.write(text[0...10]))
@@ -17,11 +25,11 @@ class StreamWriterTest < Minitest::Test
       writer.close
     end
 
-    assert_equal(text, XZ.decompress(File.binread(LIVE_TEST_FILE)))
+    assert_equal(text, XZ.decompress(File.binread(@live_test_file)))
   end
 
   def test_stream_writer_new_marks_finished_and_closed
-    File.open(LIVE_TEST_FILE, 'wb') do |file|
+    File.open(@live_test_file, 'wb') do |file|
       writer = XZ::StreamWriter.new(file)
       writer.write('hello world')
       writer.close
@@ -33,7 +41,7 @@ class StreamWriterTest < Minitest::Test
   end
 
   def test_finish_keeps_wrapped_file_open
-    File.open(LIVE_TEST_FILE, 'wb') do |file|
+    File.open(@live_test_file, 'wb') do |file|
       w = XZ::StreamWriter.new(file)
       w.write('Foo')
 
@@ -43,7 +51,7 @@ class StreamWriterTest < Minitest::Test
   end
 
   def test_close_finishes_and_closes_wrapped_file
-    File.open(LIVE_TEST_FILE, 'wb') do |file|
+    File.open(@live_test_file, 'wb') do |file|
       w = XZ::StreamWriter.new(file)
       w.write('Foo')
       w.close
@@ -54,14 +62,14 @@ class StreamWriterTest < Minitest::Test
   end
 
   def test_open_block_closes_internal_file
-    writer = XZ::StreamWriter.open(LIVE_TEST_FILE) { |w| w.write('Foo') }
+    writer = XZ::StreamWriter.open(@live_test_file) { |w| w.write('Foo') }
 
     assert_predicate(writer, :finished?)
     assert_predicate(writer.instance_variable_get(:@delegate_io), :closed?)
   end
 
   def test_double_close_does_not_raise
-    writer = XZ::StreamWriter.open(LIVE_TEST_FILE) do |w|
+    writer = XZ::StreamWriter.open(@live_test_file) do |w|
       w.write('Foo')
       w.close
     end
@@ -71,7 +79,7 @@ class StreamWriterTest < Minitest::Test
 
   def test_finish_inside_open_block_returns_open_file
     file = nil
-    XZ::StreamWriter.open(LIVE_TEST_FILE) do |w|
+    XZ::StreamWriter.open(@live_test_file) do |w|
       w.write('Foo')
       file = w.finish
     end
@@ -83,7 +91,7 @@ class StreamWriterTest < Minitest::Test
   end
 
   def test_finish_without_block_returns_open_file
-    writer = XZ::StreamWriter.open(LIVE_TEST_FILE)
+    writer = XZ::StreamWriter.open(@live_test_file)
     writer.write('Foo')
     file = writer.finish
 
@@ -95,8 +103,8 @@ class StreamWriterTest < Minitest::Test
 
   def test_stream_writer_open
     text = File.read(PLAIN_TEXT_FILE)
-    XZ::StreamWriter.open(LIVE_TEST_FILE) { |file| file.write(text) }
+    XZ::StreamWriter.open(@live_test_file) { |file| file.write(text) }
 
-    assert_equal(text, XZ.decompress(File.binread(LIVE_TEST_FILE)))
+    assert_equal(text, XZ.decompress(File.binread(@live_test_file)))
   end
 end

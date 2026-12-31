@@ -146,7 +146,7 @@ class TestXZHardeningRegressions < Minitest::Test
       end
     end.new(true)
 
-    assert_equal '', XZ.decompress_stream(empty_io)
+    assert_raises(XZ::LZMAError) { XZ.decompress_stream(empty_io) }
   end
 
   def test_roundtrip_payload_edge_cases

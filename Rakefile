@@ -22,8 +22,18 @@ end
 Rake::TestTask.new(:test) do |t|
   t.libs << 'lib' << 'test'
   t.test_files = FileList['test/test_*.rb']
-  t.warning = false
+  t.warning = true
   t.verbose = true
+end
+
+# Benchmarking
+desc 'Run performance benchmarks (SAVE=path COMPARE=path TIME=sec)'
+task :bench do
+  args = [File.expand_path('benchmark/run.rb', __dir__)]
+  args.push('--save', ENV['SAVE']) if ENV['SAVE']
+  args.push('--compare', ENV['COMPARE']) if ENV['COMPARE']
+  args.push('--time', ENV['TIME']) if ENV['TIME']
+  ruby(*args)
 end
 
 task default: %i[rubocop test]

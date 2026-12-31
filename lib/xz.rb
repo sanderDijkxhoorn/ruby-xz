@@ -1,31 +1,5 @@
 # frozen_string_literal: true
 
-#--
-# Basic liblzma-bindings for Ruby.
-#
-# Copyright © 2011-2018 Marvin Gülker et al.
-#
-# See AUTHORS for the full list of contributors.
-#
-# Permission is hereby granted, free of charge, to any person obtaining a
-# copy of this software and associated documentation files (the ‘Software’),
-# to deal in the Software without restriction, including without limitation
-# the rights to use, copy, modify, merge, publish, distribute, sublicense,
-# and/or sell copies of the Software, and to permit persons to whom the Software
-# is furnished to do so, subject to the following conditions:
-#
-# The above copyright notice and this permission notice shall be included in all
-# copies or substantial portions of the Software.
-#
-# THE SOFTWARE IS PROVIDED ‘AS IS’, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-# THE SOFTWARE.
-#++
-
 require 'fiddle'
 require 'fiddle/import'
 require 'stringio'
@@ -36,8 +10,8 @@ require 'tempfile'
 # module may raise exceptions of class XZ::LZMAError, which is not
 # named in the methods' documentations anymore.
 module XZ
-  # Number of bytes read in one chunk.
-  CHUNK_SIZE = 4096
+  # Number of bytes read/buffered per liblzma chunk (64 KiB).
+  CHUNK_SIZE = 65_536
 
   # Default upper bound (in bytes) for the memory liblzma's decoder
   # may use. Previously this defaulted to UINT64_MAX (unlimited),
@@ -170,7 +144,7 @@ module XZ
                           external_encoding: nil, internal_encoding: nil, max_output: nil, &)
       # rubocop:enable Metrics/ParameterLists
       Coder.validate_decode_args!(memory_limit, external_encoding, internal_encoding)
-      raise(ArgumentError, 'Invalid max_output!') if max_output && !max_output.positive?
+      Coder.validate_max_output!(max_output)
 
       ext = external_encoding || Encoding.default_external
       int = internal_encoding || Encoding.default_internal
@@ -291,7 +265,7 @@ module XZ
     # loaded into memory completely at once.
     def compress_file(in_file, out_file, **args)
       File.open(in_file, 'rb') do |i_file|
-        File.open(out_file, 'wb') do |o_file|
+        write_file_atomically(out_file) do |o_file|
           compress_stream(i_file, **args) do |chunk|
             o_file.write(chunk)
           end
@@ -320,9 +294,13 @@ module XZ
     #
     # Don't use this method for big amounts of data--you may run out
     # of memory. Use compress_file or compress_stream instead.
-    def compress(str, **args)
-      s = StringIO.new(str)
-      compress_stream(s, **args)
+    def compress(str, level: 6, check: :crc64, extreme: false)
+      stream = Coder.init_encoder(level, check, extreme)
+      res = String.new(encoding: Encoding::BINARY)
+      Coder.lzma_code_string(str, stream) { |chunk| res << chunk }
+      res
+    ensure
+      Coder.free_stream(stream) if stream
     end
 
     # Decompresses data in XZ format.
@@ -349,9 +327,19 @@ module XZ
     #
     # Read #decompress_stream's Remarks section for notes on the
     # return value's encoding.
-    def decompress(str, **args)
-      s = StringIO.new(str)
-      decompress_stream(s, **args)
+    # rubocop:disable Metrics/ParameterLists
+    def decompress(str, memory_limit: DEFAULT_MEMORY_LIMIT, flags: [:tell_unsupported_check],
+                   external_encoding: nil, internal_encoding: nil, max_output: nil)
+      # rubocop:enable Metrics/ParameterLists
+      Coder.validate_decode_args!(memory_limit, external_encoding, internal_encoding)
+      Coder.validate_max_output!(max_output)
+
+      ext = external_encoding || Encoding.default_external
+      int = internal_encoding || Encoding.default_internal
+      stream = Coder.init_decoder(memory_limit, Coder.resolve_flags(flags))
+      decode_string(str, stream, ext, int, max_output)
+    ensure
+      Coder.free_stream(stream) if stream
     end
 
     # Decompresses +in_file+ and writes the result to +out_file+.
@@ -381,9 +369,10 @@ module XZ
     # This method is safe to use with big files, because files are not
     # loaded into memory completely at once.
     def decompress_file(in_file, out_file, **args)
+      opts = { internal_encoding: nil, external_encoding: Encoding::BINARY }.merge(args)
       File.open(in_file, 'rb') do |i_file|
         write_file_atomically(out_file) do |o_file|
-          decompress_stream(i_file, internal_encoding: nil, external_encoding: Encoding::BINARY, **args) do |chunk|
+          decompress_stream(i_file, **opts) do |chunk|
             o_file.write(chunk)
           end
         end
@@ -401,12 +390,21 @@ module XZ
       end
     end
 
+    def decode_string(str, stream, ext, int, max_output)
+      res = String.new(encoding: Encoding::BINARY)
+      Coder.lzma_code_string(str, stream) do |chunk|
+        Coder.check_max_output!(stream.total_out, max_output)
+        res << chunk
+      end
+      Coder.apply_encoding(res, ext, int)
+    end
+
     def run_decode(io, stream, ext, int, max_output: nil, &)
       return decode_to_block(io, stream, ext, int, max_output, &) if block_given?
 
       res = String.new(encoding: Encoding::BINARY)
       Coder.lzma_code(io, stream) do |chunk|
-        check_max_output!(stream, max_output)
+        Coder.check_max_output!(stream.total_out, max_output)
         res << chunk
       end
       Coder.apply_encoding(res, ext, int)
@@ -414,20 +412,10 @@ module XZ
 
     def decode_to_block(io, stream, ext, int, max_output)
       Coder.lzma_code(io, stream) do |chunk|
-        check_max_output!(stream, max_output)
-        yield(Coder.apply_encoding(chunk.dup, ext, int))
+        Coder.check_max_output!(stream.total_out, max_output)
+        yield(Coder.apply_encoding(chunk, ext, int))
       end
       stream.total_out
-    end
-
-    def check_max_output!(stream, max_output)
-      return unless max_output && stream.total_out > max_output
-
-      raise(LZMAError, "Output size exceeded max_output (#{max_output} bytes)")
-    end
-
-    def check_lzma_code_retval(code)
-      Coder.check_lzma_code_retval(code)
     end
   end
 end
@@ -435,9 +423,12 @@ end
 require_relative 'xz/version'
 require_relative 'xz/fiddle_helper'
 require_relative 'xz/lib_lzma'
+require_relative 'xz/coder_loop'
 require_relative 'xz/coder'
 require_relative 'xz/stream_io'
 require_relative 'xz/stream_output'
+require_relative 'xz/stream_native'
+require_relative 'xz/stream_read_buffer'
 require_relative 'xz/stream'
 require_relative 'xz/stream_writer'
 require_relative 'xz/stream_reader'

@@ -1,31 +1,5 @@
 # frozen_string_literal: true
 
-#--
-# Basic liblzma-bindings for Ruby.
-#
-# Copyright © 2011-2018 Marvin Gülker et al.
-#
-# See AUTHORS for the full list of contributors.
-#
-# Permission is hereby granted, free of charge, to any person obtaining a
-# copy of this software and associated documentation files (the ‘Software’),
-# to deal in the Software without restriction, including without limitation
-# the rights to use, copy, modify, merge, publish, distribute, sublicense,
-# and/or sell copies of the Software, and to permit persons to whom the Software
-# is furnished to do so, subject to the following conditions:
-#
-# The above copyright notice and this permission notice shall be included in all
-# copies or substantial portions of the Software.
-#
-# THE SOFTWARE IS PROVIDED ‘AS IS’, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-# THE SOFTWARE.
-#++
-
 module XZ
   # The base class for XZ::StreamReader and XZ::StreamWriter. This is
   # an abstract class that is not meant to be used directly. You can,
@@ -37,6 +11,7 @@ module XZ
     extend Forwardable
     include XZ::StreamIO
     include XZ::StreamOutput
+    include XZ::StreamNative
 
     def_delegators :@delegate_io,
                    :'autoclose=', :autoclose?, :binmode, :binmode?,
@@ -58,6 +33,25 @@ module XZ
     attr_reader :pos
     alias tell pos
 
+    # Opens +filename+ with +mode+ and wraps it in a new instance of this subclass.
+    def self.open_wrapped_file(filename, mode, **args, &) # :nodoc:
+      file = File.new(filename, mode)
+      stream = new(file, **args)
+      return yield_and_close(stream, &) if block_given?
+
+      stream
+    rescue StandardError
+      file&.close if stream.nil?
+      raise
+    end
+
+    def self.yield_and_close(stream) # :nodoc:
+      yield(stream)
+      stream
+    ensure
+      stream.close unless stream.finished?
+    end
+
     # Private API only for use by subclasses.
     def initialize(delegate_io) # :nodoc:
       @delegate_io = delegate_io
@@ -69,16 +63,14 @@ module XZ
 
     # Pass +str+ into liblzma's lzma_code() function.
     def lzma_code(str, action, &) # :nodoc:
-      previous_encoding = str.encoding
-      str.force_encoding(Encoding::BINARY)
+      raise(IOError, 'Cannot operate on a finished liblzma stream') if @finished
+
       process_chunks(str, action, &)
-    ensure
-      str.force_encoding(previous_encoding)
     end
 
     # Partial implementation of +rewind+ abstracting common operations.
     def rewind # :nodoc:
-      finish
+      release_resources unless @finished
       @delegate_io.rewind
       reset_stream_state
       0 # Mimic IO#rewind's return value
@@ -109,11 +101,7 @@ module XZ
     def finish
       return if @finished
 
-      XZ::LibLZMA.lzma_end(@lzma_stream)
-      Fiddle.free(@lzma_stream.to_ptr)
-      Fiddle.free(@input_buffer_p)
-      Fiddle.free(@output_buffer_p)
-      @finished = true
+      release_resources
       @delegate_io
     end
 
@@ -129,33 +117,8 @@ module XZ
     def reset_stream_state
       @pos = @lineno = 0
       @finished = false
-      @lzma_stream = XZ::LibLZMA::LZMAStream.malloc
-      XZ::LibLZMA.LZMA_STREAM_INIT(@lzma_stream)
-      @input_buffer_p  = Fiddle::Pointer.malloc(XZ::CHUNK_SIZE)
-      @output_buffer_p = Fiddle::Pointer.malloc(XZ::CHUNK_SIZE)
-    end
-
-    def process_chunks(str, action, &)
-      pos = 0
-      until pos > str.bytesize # Do not use >=, that conflicts with #finish
-        substr = str[pos, XZ::CHUNK_SIZE]
-        @input_buffer_p[0, substr.bytesize] = substr
-        @lzma_stream.next_in  = @input_buffer_p
-        @lzma_stream.avail_in = substr.bytesize
-        drain_stream_output(action, &)
-        pos += XZ::CHUNK_SIZE
-      end
-    end
-
-    def drain_stream_output(action)
-      loop do
-        @lzma_stream.next_out  = @output_buffer_p
-        @lzma_stream.avail_out = XZ::CHUNK_SIZE
-        res = XZ::LibLZMA.lzma_code(@lzma_stream.to_ptr, action)
-        XZ.send(:check_lzma_code_retval, res)
-        yield(@output_buffer_p[0, XZ::CHUNK_SIZE - @lzma_stream.avail_out])
-        break unless @lzma_stream.avail_out.zero?
-      end
+      @stream_ended = false
+      alloc_native_buffers
     end
 
     def target_encoding

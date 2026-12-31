@@ -1,31 +1,5 @@
 # frozen_string_literal: true
 
-#--
-# Basic liblzma-bindings for Ruby.
-#
-# Copyright © 2011-2018 Marvin Gülker et al.
-#
-# See AUTHORS for the full list of contributors.
-#
-# Permission is hereby granted, free of charge, to any person obtaining a
-# copy of this software and associated documentation files (the ‘Software’),
-# to deal in the Software without restriction, including without limitation
-# the rights to use, copy, modify, merge, publish, distribute, sublicense,
-# and/or sell copies of the Software, and to permit persons to whom the Software
-# is furnished to do so, subject to the following conditions:
-#
-# The above copyright notice and this permission notice shall be included in all
-# copies or substantial portions of the Software.
-#
-# THE SOFTWARE IS PROVIDED ‘AS IS’, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-# THE SOFTWARE.
-#++
-
 module XZ
   # An IO-like writer class for XZ-compressed data, allowing you to
   # write uncompressed data to a stream which ends up as compressed data
@@ -118,22 +92,9 @@ module XZ
     #     xz.puts "And this line as well"
     #     file = xz.finish
     #     file.close # Don't forget to close it manually (or use xz.close instead of xz.finish above)
-    def self.open(filename, **args)
-      file = File.new(filename, 'wb')
-      writer = new(file, **args)
-
-      if block_given?
-        begin
-          yield(writer)
-        ensure
-          # Close both writer and delegate IO via writer.close
-          # unless the writer has manually been finished (usually
-          # not closing the delegate IO then).
-          writer.close unless writer.finished?
-        end
-      end
-
-      writer
+    def self.open(filename, **args, &)
+      Coder.validate_encode_args!(args.fetch(:level, 6), args.fetch(:check, :crc64))
+      open_wrapped_file(filename, 'wb', **args, &)
     end
 
     # Creates a new instance that is wrapped around the given IO instance.
@@ -193,13 +154,12 @@ module XZ
     #       xz.finish # Flushes libzlma, but keeps `file' open.
     #     end # Here, `file' is closed.
     def initialize(delegate_io, level: 6, check: :crc64, extreme: false, external_encoding: nil)
+      Coder.validate_encode_args!(level, check)
+      @check = check
+      @level = extreme ? (level | LibLZMA::LZMA_PRESET_EXTREME) : level
+      @writebuf = String.new(encoding: Encoding::BINARY, capacity: XZ::CHUNK_SIZE)
       super(delegate_io)
-      validate_options!(level, check)
-      set_encoding(external_encoding) if external_encoding
-
-      @check  = check
-      @level  = extreme ? (level | LibLZMA::LZMA_PRESET_EXTREME) : level
-      init_encoder
+      setup_encoder(external_encoding)
     end
 
     # Mostly like IO#write. Additionally it raises an IOError
@@ -208,26 +168,27 @@ module XZ
       raise(IOError, 'Cannot write to a finished liblzma stream') if @finished
 
       origpos = @pos
+      args.each { |arg| buffer_for_write(encode_for_write(arg.to_s)) }
+      @pos - origpos
+    end
 
-      args.each do |arg|
-        @pos += arg.to_s.bytesize
-
-        # Apply external encoding if requested
-        arg = arg.to_s.encode(@external_encoding) if @external_encoding && @external_encoding != Encoding::BINARY
-
-        lzma_code(arg.to_s, XZ::LibLZMA::LZMA_RUN) do |compressed|
-          @delegate_io.write(compressed)
-        end
-      end
-
-      @pos - origpos # Return number of bytes consumed from input
+    # Flushes buffered uncompressed input to liblzma and flushes the delegate IO.
+    def flush
+      flush_writebuf unless @finished || @writebuf.empty?
+      @delegate_io.flush
     end
 
     # Like superclass' method, but also ensures liblzma flushes all
     # compressed data to the delegate IO.
     def finish
-      lzma_code(String.new(encoding: Encoding::BINARY), XZ::LibLZMA::LZMA_FINISH) { |compressed| @delegate_io.write(compressed) }
+      return if @finished
+
+      data = @writebuf
+      @writebuf = String.new(encoding: Encoding::BINARY)
+      lzma_code(data, XZ::LibLZMA::LZMA_FINISH) { |compressed| @delegate_io.write(compressed) }
       super
+    ensure
+      release_resources unless @finished
     end
 
     # Abort the current compression process and reset everything
@@ -238,6 +199,7 @@ module XZ
     # The delegte IO has to support the #rewind method. Otherwise like
     # IO#rewind.
     def rewind
+      @writebuf.clear
       super
       init_encoder
       0 # Mimic IO#rewind's return value
@@ -250,9 +212,37 @@ module XZ
 
     private
 
-    def validate_options!(level, check)
-      raise(ArgumentError, 'Invalid compression level!')  unless (0..9).cover?(level)
-      raise(ArgumentError, 'Invalid checksum specified!') unless %i[none crc32 crc64 sha256].include?(check)
+    def setup_encoder(external_encoding)
+      set_encoding(external_encoding) if external_encoding
+      init_encoder
+    rescue StandardError
+      release_resources unless @finished
+      raise
+    end
+
+    def buffer_for_write(str)
+      bytes = str.bytesize
+      return if bytes.zero?
+
+      @pos += bytes
+      if @writebuf.empty? && bytes >= XZ::CHUNK_SIZE
+        lzma_code(str, XZ::LibLZMA::LZMA_RUN) { |compressed| @delegate_io.write(compressed) }
+      else
+        @writebuf.append_as_bytes(str)
+        flush_writebuf if @writebuf.bytesize >= XZ::CHUNK_SIZE
+      end
+    end
+
+    def flush_writebuf
+      lzma_code(@writebuf, XZ::LibLZMA::LZMA_RUN) { |compressed| @delegate_io.write(compressed) }
+      @writebuf.clear
+    end
+
+    def encode_for_write(str)
+      return str unless @external_encoding && @external_encoding != Encoding::BINARY
+      return str if str.encoding == @external_encoding
+
+      str.encode(@external_encoding)
     end
 
     def init_encoder

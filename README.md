@@ -4,12 +4,6 @@ Ruby bindings for the [liblzma](http://tukaani.org/xz/) library, using
 [fiddle](https://docs.ruby-lang.org/en/master/Fiddle.html) — no compilation
 needed.
 
-This is a hardened, modernized maintenance fork of
-[win93/ruby-xz](https://github.com/win93/ruby-xz) (itself forked from
-[Quintus/ruby-xz](https://github.com/Quintus/ruby-xz)), based on a security
-review that found and fixed a decompression-bomb DoS default, native memory
-leaks on error paths, and a Ruby 3.x/4.x compatibility bug.
-
 ## Installation
 
 ```ruby
@@ -48,32 +42,45 @@ XZ.decompress_stream(io) { |chunk| out.write(chunk) }
 
 See `examples/basic_usage.rb` for runnable examples.
 
-### Security: decompression limits
+### Security: decompression limits & untrusted inputs
 
 Decompression of untrusted data is capped by `XZ::DEFAULT_MEMORY_LIMIT`
 (256 MiB) by default — previously the limit was `UINT64_MAX` (unlimited),
 which allowed a ~300 KB crafted archive to exhaust gigabytes of memory.
-Pass an explicit limit to tune it:
+
+Note that `memory_limit` only bounds liblzma's *decoder working memory*,
+not the decompressed output size. A tiny level-0 archive can still expand
+to gigabytes unless you also pass `max_output:` (supported by
+`XZ.decompress`, `XZ.decompress_stream`, `XZ.decompress_file`, and
+`XZ::StreamReader`):
 
 ```ruby
-XZ.decompress(data, memory_limit: 64 * 1024 * 1024)
+data = XZ.decompress(
+  untrusted_bytes,
+  memory_limit: 64 * 1024 * 1024,     # 64 MiB decoder RAM
+  max_output: 20 * 1024 * 1024,       # 20 MiB max decompressed bytes
+  external_encoding: Encoding::BINARY # avoid tagging raw binary as UTF-8
+)
 ```
 
-Note: `memory_limit` bounds liblzma's *decoder working memory*; the
-non-block API still accumulates the full output in RAM, so prefer the
-block/stream form for large archives.
+Recommendations when accepting archives from untrusted/public users:
+- Cap the compressed input size before passing it to `ruby-xz`.
+- Always set an explicit `max_output:` and an appropriate `memory_limit:`.
+- Prefer streaming (`XZ.decompress_stream` block form, `XZ.decompress_file`,
+  or `XZ::StreamReader`) for large outputs so the full result is not
+  buffered in RAM.
+- Rescue `XZ::LZMAError` for corrupt, truncated, or over-limit archives.
+- Module-level methods (`XZ.compress`, `XZ.decompress`, etc.) are
+  thread-safe; individual `XZ::StreamReader` / `XZ::StreamWriter` instances
+  are not intended to be shared concurrently across threads.
 
 ## Development
 
 ```bash
 bundle install
-bundle exec rake          # rubocop + tests
-bundle exec rake test     # tests only
-bundle exec rubocop       # lint only
+bundle exec rake                                          # rubocop + tests
+bundle exec rake test                                     # tests only
+bundle exec rubocop                                       # lint only
+bundle exec rake bench                                    # run benchmarks
+bundle exec rake bench COMPARE=benchmark/baseline.json    # compare vs baseline
 ```
-
-## License
-
-MIT — see [LICENSE](LICENSE). Originally by Marvin Gülker et al.;
-maintained by Alex Gittemeier (2021–2022); maintained by Sander Dijkxhoorn
-from 2026. See [AUTHORS](AUTHORS).

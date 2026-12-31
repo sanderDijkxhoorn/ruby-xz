@@ -23,13 +23,15 @@ module XZ
 
     # Like IO#putc.
     def putc(obj)
-      if obj.respond_to?(:chr)
-        write(obj.chr)
+      if obj.is_a?(Numeric)
+        write((obj.to_int & 0xff).chr(Encoding::BINARY))
       elsif obj.respond_to?(:to_str)
-        write(obj.to_str)
+        str = obj.to_str
+        write(str[0]) unless str.empty?
       else
         raise(TypeError, 'Can only #putc strings and numbers')
       end
+      obj
     end
 
     # Like IO#puts.
@@ -88,8 +90,12 @@ module XZ
       return puts(*obj.to_ary) if obj.respond_to?(:to_ary)
 
       str = obj.to_s
-      newline = "\n".encode(str.encoding)
-      write(str.end_with?(newline) ? str : str + newline)
+      newline = str.encoding.ascii_compatible? ? "\n" : "\n".encode(str.encoding)
+      if str.end_with?(newline)
+        write(str)
+      else
+        write(str, newline)
+      end
     end
   end
 end

@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.5 (unreleased)
+## 1.0.5 (2026-12-31)
 
 ### Security
 - **Decompression-bomb DoS fixed:** `decompress_stream`/`decompress`/
@@ -13,9 +13,24 @@
   decompression and ~1 MB per abandoned stream.
 - **File-descriptor leaks fixed:** `StreamReader.open`/`StreamWriter.open`
   now close the underlying file (and clean up) when construction raises.
-- **Optional `max_output:` guard added:** `decompress_stream`/`decompress`
-  now accept `max_output:` (bytes) and raise `XZ::LZMAError` if
-  decompressed output exceeds the limit.
+- **Optional `max_output:` guard added:** `decompress_stream`/`decompress`/
+  `decompress_file`/`StreamReader` now accept `max_output:` (bytes) and
+  raise `XZ::LZMAError` if decompressed output exceeds the limit.
+- **Truncated-archive integrity check bypass fixed:** streaming decode
+  loops now run to `LZMA_STREAM_END`, rejecting truncated and empty
+  archives instead of returning unverified partial output.
+- **Use-after-free & native-resource safety fixed:** guarded
+  `StreamWriter#finish` (idempotent + `ensure` cleanup), `StreamReader#read`/
+  `eof?` after `finish`, partial `malloc` failures, and added an
+  `ObjectSpace.define_finalizer` fallback for abandoned `Stream` instances.
+- **Invalid-UTF-8 O(n²) CPU DoS fixed:** `StreamReader#getc` now decodes
+  UTF-8 lead bytes in O(1) (consuming a single byte on invalid sequences)
+  and bounds multibyte probes to 4 bytes.
+- **Atomic `compress_file`:** `XZ.compress_file` now writes via a sibling
+  temp file and renames atomically, preserving existing output on failure.
+- **Strict argument & error validation:** enforced `Integer` checks for
+  `level`, `memory_limit`, and `max_output`; `LZMAError.raise_if_necessary`
+  now raises on unrecognized liblzma error codes.
 
 ### Fixed
 - `TypeError: no implicit conversion of Hash into String` in
@@ -37,6 +52,25 @@
   instead of `nil` at EOF.
 - Replaced shell-interpolated `tar` calls in `test/test_tarball.rb` with
   array-form `system`.
+- Fixed `XZ.compress('')` to emit a valid empty XZ stream (verified by
+  `xzcat`) instead of an empty 0-byte string.
+- Fixed `Stream#lzma_code` frozen-string `FrozenError`, `StreamReader#eof?`
+  when only the XZ footer remains unread, `StreamReader#read(0, outbuf)`,
+  `StreamReader#ungetbyte`/`ungetc` binary compatibility and `@pos`
+  tracking, `StreamWriter#write` transcoded `@pos`, multi-character
+  separators and `@transcode_options` in `StreamIO#gets`/`getc`, and
+  `StreamOutput#putc` semantics.
+- Performance optimizations: raised `CHUNK_SIZE` to 64 KiB, replaced
+  `StreamReader` front-`slice!` with an offset-indexed buffer and C-level
+  `String#index` line scanning, buffered `StreamWriter` writes, added
+  compaction-safe direct `Fiddle::Pointer[str]` input and reusable IO read
+  buffers, removed redundant `chunk.dup`, and simplified `LZMA_STREAM_INIT`
+  to a single zero-copy.
+- Added standalone benchmark suite (`benchmark/run.rb`, `rake bench`, and
+  `benchmark/baseline.json`) and expanded security/edge-case tests in
+  `test/test_security_and_edges.rb`.
+- Enabled Ruby warnings (`-w`) in `rake test` and isolated
+  `test/test_stream_writer.rb` into a temporary directory.
 
 ### Changed
 - `required_ruby_version` set to `>= 4.0`.
@@ -49,8 +83,7 @@
 - Added `test/test_hardening.rb` (bomb cap, leak regression, arg
   validation, file roundtrip, default memory limit, gemspec checks) and
   `examples/basic_usage.rb`.
-- Streamlined `README.md` and restored `LICENSE`/`AUTHORS` (required by
-  the MIT license text).
+- Streamlined `README.md` and updated `LICENSE`.
 - Added GitHub Actions CI workflow (`.github/workflows/ci.yml`) running
   RuboCop and the test suite on Ruby 4.0.
 

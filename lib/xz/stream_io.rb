@@ -21,7 +21,9 @@ module XZ
     def getbyte
       return nil if eof?
 
-      read(1).bytes.first
+      byte = @readbuf.getbyte(@readbuf_offset)
+      advance_readbuf(1)
+      byte
     end
 
     # Like IO#readbyte.
@@ -34,7 +36,7 @@ module XZ
       return nil if eof?
 
       str = read_next_char
-      @internal_encoding ? str.encode(@internal_encoding) : str
+      @internal_encoding ? str.encode(@internal_encoding, **@transcode_options) : str
     end
 
     # Like IO#readchar.
@@ -48,7 +50,7 @@ module XZ
 
       @lineno += 1
       separator, limit = normalize_gets_args(separator, limit)
-      read_until_separator(separator, limit)
+      read_line_buffered(separator, limit)
     end
 
     # Like IO#readline.
@@ -109,30 +111,31 @@ module XZ
       enc.is_a?(Encoding) ? enc : Encoding.find(enc)
     end
 
-    def read_next_char
-      str = +''
-      loop do
-        str.force_encoding(Encoding::BINARY)
-        str << read(1)
-        str.force_encoding(@external_encoding)
-        break if str.valid_encoding? || eof?
-      end
-      str
-    end
-
     def normalize_gets_args(separator, limit)
       return [$INPUT_RECORD_SEPARATOR, separator.to_int] if separator.respond_to?(:to_int)
 
       [separator, limit]
     end
 
+    def read_line_buffered(separator, limit)
+      return read_all(String.new(encoding: target_encoding)) if separator.nil? && limit.nil?
+      return read_line_fast(separator == '' ? "\n\n" : separator) if limit.nil? && @external_encoding.ascii_compatible?
+
+      read_until_separator(separator, limit)
+    end
+
     def read_until_separator(separator, limit)
-      buf = (+'').force_encoding(target_encoding)
-      until eof? || (limit && buf.length >= limit)
-        buf << getc
-        return buf if buf[-1] == separator
+      sep = separator == '' ? "\n\n" : separator
+      buf = String.new(encoding: target_encoding)
+      until limit_reached?(buf, limit) || (ch = getc).nil?
+        buf << ch
+        break if sep && buf.end_with?(sep)
       end
       buf
+    end
+
+    def limit_reached?(buf, limit)
+      limit && buf.length >= limit
     end
   end
 end

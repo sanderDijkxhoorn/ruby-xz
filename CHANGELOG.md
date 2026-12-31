@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.6 (2026-12-31)
+
+### Fixed
+- **Binary encoding with `Encoding.default_internal` set (e.g., Rails):**
+  When `Encoding.default_internal` was set (such as `Encoding::UTF_8` in
+  Rails), `XZ.decompress`, `XZ.decompress_stream`, `XZ.decompress_file`,
+  `XZ::StreamReader`, `XZ::StreamWriter`, and `StreamIO#set_encoding` fell
+  back to `Encoding.default_internal` even when `external_encoding` was
+  `Encoding::BINARY` (or `"BINARY"` / `"ASCII-8BIT"`), raising
+  `Encoding::UndefinedConversionError` on bytes `>= 0x80`. Binary streams
+  now match Ruby's `IO` encoding rules and skip `Encoding.default_internal`
+  unless an `internal_encoding` is explicitly requested.
+- Added support for `internal_encoding: '-'` and `"EXT:-"` in
+  `set_encoding` to explicitly disable `Encoding.default_internal`
+  transcoding, and reset stale `@transcode_options` on `set_encoding`.
+- Added regression test suite in `test/test_encoding_defaults.rb`.
+
 ## 1.0.5 (2026-12-31)
 
 ### Security

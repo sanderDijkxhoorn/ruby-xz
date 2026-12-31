@@ -146,8 +146,7 @@ module XZ
       Coder.validate_decode_args!(memory_limit, external_encoding, internal_encoding)
       Coder.validate_max_output!(max_output)
 
-      ext = external_encoding || Encoding.default_external
-      int = internal_encoding || Encoding.default_internal
+      ext, int = Coder.resolve_encodings(external_encoding, internal_encoding)
       stream = Coder.init_decoder(memory_limit, Coder.resolve_flags(flags))
       run_decode(io, stream, ext, int, max_output: max_output, &)
     ensure
@@ -334,8 +333,7 @@ module XZ
       Coder.validate_decode_args!(memory_limit, external_encoding, internal_encoding)
       Coder.validate_max_output!(max_output)
 
-      ext = external_encoding || Encoding.default_external
-      int = internal_encoding || Encoding.default_internal
+      ext, int = Coder.resolve_encodings(external_encoding, internal_encoding)
       stream = Coder.init_decoder(memory_limit, Coder.resolve_flags(flags))
       decode_string(str, stream, ext, int, max_output)
     ensure

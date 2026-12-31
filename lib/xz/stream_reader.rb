@@ -79,7 +79,7 @@ module XZ
     private
 
     def setup_decoder(external_encoding, internal_encoding)
-      set_encoding(*[external_encoding, internal_encoding].compact) if external_encoding
+      set_encoding(external_encoding, internal_encoding) if external_encoding || internal_encoding
       init_decoder
     rescue StandardError
       release_resources unless @finished

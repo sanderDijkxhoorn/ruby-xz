@@ -70,6 +70,12 @@ Recommendations when accepting archives from untrusted/public users:
   or `XZ::StreamReader`) for large outputs so the full result is not
   buffered in RAM.
 - Rescue `XZ::LZMAError` for corrupt, truncated, or over-limit archives.
+- Passing `external_encoding: Encoding::BINARY` (or `"BINARY"` / `"ASCII-8BIT"`)
+  disables `Encoding.default_internal` transcoding (matching Ruby's `IO` rules,
+  so binary decompression works safely in Rails apps where
+  `Encoding.default_internal` is `UTF-8`). Pass `internal_encoding: '-'`
+  (or `set_encoding('UTF-8:-')`) to disable `default_internal` for non-binary
+  encodings.
 - Module-level methods (`XZ.compress`, `XZ.decompress`, etc.) are
   thread-safe; individual `XZ::StreamReader` / `XZ::StreamWriter` instances
   are not intended to be shared concurrently across threads.

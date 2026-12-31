@@ -7,7 +7,7 @@ module XZ
 
     def validate_decode_args!(memory_limit, external_encoding, internal_encoding)
       validate_memory_limit!(memory_limit)
-      return unless internal_encoding && !external_encoding
+      return unless internal_encoding && internal_encoding != '-' && !external_encoding
 
       raise(ArgumentError, 'external_encoding must be set if internal_encoding transcoding is requested')
     end
@@ -64,6 +64,24 @@ module XZ
     def free_stream(stream)
       LibLZMA.lzma_end(stream.to_ptr)
       Fiddle.free(stream.to_ptr)
+    end
+
+    def resolve_encodings(external_encoding, internal_encoding)
+      ext = resolve_encoding(external_encoding) || Encoding.default_external
+      [ext, resolve_internal_encoding(ext, internal_encoding)]
+    end
+
+    def resolve_encoding(enc)
+      return nil if enc.nil? || enc == ''
+
+      enc.is_a?(Encoding) ? enc : Encoding.find(enc)
+    end
+
+    def resolve_internal_encoding(ext, internal_encoding)
+      return nil if internal_encoding == '-'
+      return resolve_encoding(internal_encoding) if internal_encoding && internal_encoding != ''
+
+      ext == Encoding::BINARY ? nil : Encoding.default_internal
     end
 
     def apply_encoding(str, external_encoding, internal_encoding, **)

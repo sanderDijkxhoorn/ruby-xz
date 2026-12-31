@@ -11,9 +11,8 @@ module XZ
       pair = split_encoding_spec(args[0])
       return set_encoding(*pair, *args[1..]) if pair
 
-      @transcode_options = args.pop if args.last.is_a?(Hash)
-      @external_encoding = resolve_encoding(args[0])
-      @internal_encoding = args[1] ? resolve_encoding(args[1]) : Encoding.default_internal
+      @transcode_options = args.last.is_a?(Hash) ? args.pop : {}
+      @external_encoding, @internal_encoding = Coder.resolve_encodings(args[0], args[1])
       self
     end
 
@@ -105,10 +104,6 @@ module XZ
       return unless arg.respond_to?(:to_str)
 
       arg.to_str.match(/\A([^:]*):(.*)\z/)&.captures
-    end
-
-    def resolve_encoding(enc)
-      enc.is_a?(Encoding) ? enc : Encoding.find(enc)
     end
 
     def normalize_gets_args(separator, limit)

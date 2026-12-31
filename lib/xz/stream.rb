@@ -55,8 +55,7 @@ module XZ
     # Private API only for use by subclasses.
     def initialize(delegate_io) # :nodoc:
       @delegate_io = delegate_io
-      @external_encoding = Encoding.default_external
-      @internal_encoding = Encoding.default_internal
+      @external_encoding, @internal_encoding = Coder.resolve_encodings(nil, nil)
       @transcode_options = {}
       reset_stream_state
     end

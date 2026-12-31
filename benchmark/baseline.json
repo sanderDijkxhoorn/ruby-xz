@@ -1,211 +1,211 @@
 {
   "ruby_version": "4.1.0",
-  "xz_version": "1.0.6",
+  "xz_version": "1.0.7",
   "chunk_size": 65536,
-  "timestamp": "2026-12-31T17:02:23Z",
+  "timestamp": "2026-12-31T17:04:15Z",
   "results": {
     "XZ.compress (4 KiB text, lvl 1)": {
-      "iterations": 9050,
+      "iterations": 9111,
       "avg_ms": 0.044,
-      "mb_per_s": 87.38,
+      "mb_per_s": 87.97,
       "allocs_per_op": 85
     },
     "XZ.decompress (4 KiB text)": {
-      "iterations": 21884,
-      "avg_ms": 0.018,
-      "mb_per_s": 211.3,
+      "iterations": 21041,
+      "avg_ms": 0.019,
+      "mb_per_s": 203.17,
       "allocs_per_op": 96
     },
     "XZ.compress (1 MiB text, lvl 1)": {
-      "iterations": 154,
-      "avg_ms": 2.602,
-      "mb_per_s": 389.93,
+      "iterations": 153,
+      "avg_ms": 2.629,
+      "mb_per_s": 385.93,
       "allocs_per_op": 85
     },
     "XZ.decompress (1 MiB text)": {
-      "iterations": 575,
-      "avg_ms": 0.696,
-      "mb_per_s": 1457.1,
+      "iterations": 515,
+      "avg_ms": 0.778,
+      "mb_per_s": 1304.49,
       "allocs_per_op": 1232
     },
     "XZ.compress (1 MiB rand, lvl 1)": {
       "iterations": 6,
-      "avg_ms": 73.707,
-      "mb_per_s": 13.57,
+      "avg_ms": 71.51,
+      "mb_per_s": 13.98,
       "allocs_per_op": 1045
     },
     "XZ.decompress (1 MiB rand)": {
-      "iterations": 1245,
-      "avg_ms": 0.321,
-      "mb_per_s": 3112.0,
+      "iterations": 1208,
+      "avg_ms": 0.331,
+      "mb_per_s": 3019.74,
       "allocs_per_op": 1161
     },
     "XZ.compress_stream block (1 MiB)": {
-      "iterations": 148,
-      "avg_ms": 2.716,
-      "mb_per_s": 373.61,
+      "iterations": 150,
+      "avg_ms": 2.68,
+      "mb_per_s": 378.65,
       "allocs_per_op": 1123
     },
     "XZ.compress_stream return (1 MiB)": {
-      "iterations": 148,
-      "avg_ms": 2.715,
-      "mb_per_s": 373.77,
+      "iterations": 149,
+      "avg_ms": 2.687,
+      "mb_per_s": 377.63,
       "allocs_per_op": 1115
     },
     "XZ.decompress_stream block (1 MiB)": {
-      "iterations": 758,
-      "avg_ms": 0.528,
-      "mb_per_s": 1920.42,
+      "iterations": 754,
+      "avg_ms": 0.531,
+      "mb_per_s": 1910.84,
       "allocs_per_op": 1233
     },
     "XZ.decompress_stream return (1 MiB)": {
-      "iterations": 622,
-      "avg_ms": 0.643,
-      "mb_per_s": 1577.79,
+      "iterations": 639,
+      "avg_ms": 0.626,
+      "mb_per_s": 1620.43,
       "allocs_per_op": 1225
     },
     "XZ.compress_file (1 MiB, lvl 1)": {
       "iterations": 144,
-      "avg_ms": 2.783,
-      "mb_per_s": 364.64,
+      "avg_ms": 2.782,
+      "mb_per_s": 364.7,
       "allocs_per_op": 1159
     },
     "XZ.decompress_file (1 MiB)": {
-      "iterations": 631,
-      "avg_ms": 0.635,
-      "mb_per_s": 1598.76,
+      "iterations": 639,
+      "avg_ms": 0.626,
+      "mb_per_s": 1620.58,
       "allocs_per_op": 1287
     },
     "StreamReader.open + read (1 MiB)": {
-      "iterations": 644,
-      "avg_ms": 0.622,
-      "mb_per_s": 1631.46,
+      "iterations": 657,
+      "avg_ms": 0.609,
+      "mb_per_s": 1666.38,
       "allocs_per_op": 1096
     },
     "StreamWriter.open + write (1 MiB)": {
-      "iterations": 155,
-      "avg_ms": 2.588,
-      "mb_per_s": 392.12,
+      "iterations": 154,
+      "avg_ms": 2.604,
+      "mb_per_s": 389.73,
       "allocs_per_op": 165
     },
     "StreamReader#read full (1 MiB)": {
-      "iterations": 663,
-      "avg_ms": 0.604,
-      "mb_per_s": 1680.56,
+      "iterations": 653,
+      "avg_ms": 0.613,
+      "mb_per_s": 1655.66,
       "allocs_per_op": 1092
     },
     "StreamReader#read(4096) (1 MiB)": {
-      "iterations": 521,
-      "avg_ms": 0.768,
-      "mb_per_s": 1320.94,
+      "iterations": 537,
+      "avg_ms": 0.745,
+      "mb_per_s": 1361.87,
       "allocs_per_op": 1619
     },
     "StreamReader#each_line (20k lines)": {
       "iterations": 32,
-      "avg_ms": 12.627,
-      "mb_per_s": 83.75,
+      "avg_ms": 12.655,
+      "mb_per_s": 83.56,
       "allocs_per_op": 101101
     },
     "StreamReader#each_byte (100 KiB)": {
-      "iterations": 29,
-      "avg_ms": 14.216,
-      "mb_per_s": 7.78,
+      "iterations": 27,
+      "avg_ms": 15.252,
+      "mb_per_s": 7.25,
       "allocs_per_op": 163
     },
     "StreamReader#each_char (100 KiB UTF-8)": {
-      "iterations": 24,
-      "avg_ms": 17.115,
-      "mb_per_s": 6.46,
+      "iterations": 23,
+      "avg_ms": 17.732,
+      "mb_per_s": 6.24,
       "allocs_per_op": 72163
     },
     "StreamReader#each_codepoint (100 KiB)": {
       "iterations": 21,
-      "avg_ms": 19.086,
-      "mb_per_s": 5.8,
+      "avg_ms": 19.762,
+      "mb_per_s": 5.6,
       "allocs_per_op": 72163
     },
     "StreamReader#gets limit (20k lines)": {
       "iterations": 2,
-      "avg_ms": 298.763,
-      "mb_per_s": 3.54,
+      "avg_ms": 302.775,
+      "mb_per_s": 3.49,
       "allocs_per_op": 1149992
     },
     "StreamReader#readline (20k lines)": {
-      "iterations": 27,
-      "avg_ms": 14.984,
-      "mb_per_s": 70.58,
+      "iterations": 26,
+      "avg_ms": 15.387,
+      "mb_per_s": 68.73,
       "allocs_per_op": 101101
     },
     "StreamReader#readbyte (100 KiB)": {
-      "iterations": 19,
-      "avg_ms": 21.519,
-      "mb_per_s": 5.14,
+      "iterations": 18,
+      "avg_ms": 23.37,
+      "mb_per_s": 4.73,
       "allocs_per_op": 163
     },
     "StreamReader#readchar (100 KiB UTF-8)": {
-      "iterations": 19,
-      "avg_ms": 21.861,
-      "mb_per_s": 5.06,
+      "iterations": 18,
+      "avg_ms": 22.518,
+      "mb_per_s": 4.91,
       "allocs_per_op": 72163
     },
     "StreamReader#ungetbyte (4 KiB)": {
-      "iterations": 160,
-      "avg_ms": 2.503,
-      "mb_per_s": 1.54,
+      "iterations": 153,
+      "avg_ms": 2.633,
+      "mb_per_s": 1.47,
       "allocs_per_op": 16064
     },
     "StreamReader#rewind + read (1 MiB)": {
-      "iterations": 339,
-      "avg_ms": 1.182,
-      "mb_per_s": 858.54,
+      "iterations": 331,
+      "avg_ms": 1.211,
+      "mb_per_s": 837.77,
       "allocs_per_op": 2175
     },
     "StreamWriter#write chunks (1 MiB)": {
-      "iterations": 141,
-      "avg_ms": 2.839,
-      "mb_per_s": 357.43,
+      "iterations": 142,
+      "avg_ms": 2.825,
+      "mb_per_s": 359.21,
       "allocs_per_op": 1499
     },
     "StreamWriter#puts (20k lines)": {
-      "iterations": 26,
-      "avg_ms": 15.658,
-      "mb_per_s": 67.54,
+      "iterations": 25,
+      "avg_ms": 16.103,
+      "mb_per_s": 65.67,
       "allocs_per_op": 41239
     },
     "StreamWriter#<< (20k lines)": {
-      "iterations": 41,
-      "avg_ms": 9.87,
-      "mb_per_s": 107.15,
+      "iterations": 40,
+      "avg_ms": 10.114,
+      "mb_per_s": 104.56,
       "allocs_per_op": 21239
     },
     "StreamWriter#print (20k lines)": {
-      "iterations": 35,
-      "avg_ms": 11.581,
-      "mb_per_s": 91.32,
+      "iterations": 34,
+      "avg_ms": 11.829,
+      "mb_per_s": 89.4,
       "allocs_per_op": 41239
     },
     "StreamWriter#printf (10k lines)": {
-      "iterations": 84,
-      "avg_ms": 4.78,
-      "mb_per_s": 39.9,
+      "iterations": 85,
+      "avg_ms": 4.729,
+      "mb_per_s": 40.33,
       "allocs_per_op": 30316
     },
     "StreamWriter#putc (50k bytes)": {
       "iterations": 25,
-      "avg_ms": 16.608,
-      "mb_per_s": 2.87,
-      "allocs_per_op": 150101
+      "avg_ms": 16.085,
+      "mb_per_s": 2.96,
+      "allocs_per_op": 150102
     },
     "StreamWriter#flush chunks (1 MiB)": {
-      "iterations": 144,
-      "avg_ms": 2.788,
-      "mb_per_s": 363.95,
+      "iterations": 145,
+      "avg_ms": 2.765,
+      "mb_per_s": 367.03,
       "allocs_per_op": 1333
     },
     "StreamWriter#rewind (4 KiB)": {
-      "iterations": 4969,
-      "avg_ms": 0.081,
-      "mb_per_s": 95.95,
+      "iterations": 5065,
+      "avg_ms": 0.079,
+      "mb_per_s": 97.8,
       "allocs_per_op": 131
     }
   }

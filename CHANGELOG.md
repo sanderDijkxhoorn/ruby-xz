@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.7 (2026-12-31)
 
 ### Fixed
 - Fixed `XZ::StreamReader#eof` alias (previously inherited `XZ::Stream#eof`
